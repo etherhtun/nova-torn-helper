@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      4.7
+// @version      4.8
 // @description  All-in-one: 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -912,27 +912,51 @@ document.documentElement.dataset.novaTornHelper = '1';
       const behind = keys.filter(k => w[k] > 0 && !nearCap.includes(k)).sort((a, b) => st[a] / w[a] - st[b] / w[b]);
       const next = behind[0] || top, then = behind[1];
 
-      // today's energy, split by the plan (rounded to 5)
+      // today's energy, split by the plan (rounded to 5); kept up to date by updateGymSplit()
       const order = keys.slice().sort((a, b) => w[b] - w[a]).filter(k => w[k] > 0);
-      const en = bars && bars.energy ? bars.energy.current : null;
-      const split = en && en >= 5
-        ? `With your <b>${en}</b> energy now: ` + order.map(k => `${STAT_NAMES[k]} <b>${Math.round(en * w[k] / 100 / 5) * 5}</b>`).join(' · ')
-        : `Energy split: ` + order.map(k => `${STAT_NAMES[k]} <b>${w[k]}%</b>`).join(' · ');
+      box._gym = { w, order };
+      box._en = null;
 
       body.innerHTML = `<div class="ng-train">🎯 <b>Train next: ${STAT_NAMES[next]}</b>${then ? ` (then ${STAT_NAMES[then]})` : ''}</div>
-        <div class="ng-gain">⚡ ${split}</div>`
+        <div class="ng-gain ng-split"></div>`
         + (nearCap.length ? `<div class="ng-gain">⚠️ ${nearCap.map(k => STAT_NAMES[k]).join(', ')} close to the ${SPECIALTY[top]} limit — train ${STAT_NAMES[top]} first.</div>` : '')
         + `<div class="ng-tip">${keeps
           ? `🏋️ To keep <b>${SPECIALTY[top]}</b> (${STAT_NAMES[top]} 25% ahead), keep every other stat under <b>${cap.toLocaleString()}</b>.`
             + ` Room left: ${keys.filter(k => k !== top).map(k => `${STAT_NAMES[k]} +${Math.max(0, cap - Math.round(st[k])).toLocaleString()}`).join(' · ')}`
           : `⚠️ ${STAT_NAMES[second]} is within 25% of ${STAT_NAMES[top]}, so ${SPECIALTY[top]} needs ${STAT_NAMES[top]} at ${Math.ceil(st[second] * 1.25).toLocaleString()}.`}</div>`;
       body.querySelectorAll('b').forEach(el => el.style.setProperty('color', '#5dff7a', 'important'));
+      updateGymSplit();
     } catch (e) {
       const msg = e.message || String(e);
       body.textContent = /error (16|2)\b/.test(msg)
         ? '🔑 The training guide needs a LIMITED (or Full) API key. ' + msg
         : '⚠️ Could not load your stats: ' + msg;
     }
+  }
+
+  // Your energy as the gym page shows it ("You have 5/150 energy"), so the split
+  // follows you as you train. Falls back to the API value.
+  function gymEnergy() {
+    for (const el of document.querySelectorAll('.content-wrapper *:not(#nova-gym *)')) {
+      if (el.children.length) continue;
+      const m = /You have\s+([\d,]+)\s*\/\s*[\d,]+\s+energy/i.exec(el.parentElement ? el.parentElement.textContent : '');
+      if (m) return +m[1].replace(/,/g, '');
+    }
+    return bars && bars.energy ? bars.energy.current : null;
+  }
+  function updateGymSplit() {
+    const box = document.getElementById('nova-gym');
+    const line = box && box.querySelector('.ng-split');
+    if (!line || !box._gym) return;
+    const en = gymEnergy();
+    if (en === box._en) return;
+    box._en = en;
+    const { w, order } = box._gym;
+    const pct = order.map(k => `${STAT_NAMES[k]} <b>${w[k]}%</b>`).join(' · ');
+    line.innerHTML = '⚡ ' + (en == null ? `Plan split: ${pct}`
+      : en < 10 ? `Only <b>${en}</b> energy — not enough for a train. Next time split it: ${pct}`
+      : `With your <b>${en}</b> energy now: ` + order.map(k => `${STAT_NAMES[k]} <b>${Math.round(en * w[k] / 100 / 5) * 5}</b>`).join(' · '));
+    line.querySelectorAll('b').forEach(el => el.style.setProperty('color', '#5dff7a', 'important'));
   }
 
   function addGymBox() {
@@ -1326,6 +1350,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     addPriceButtons();
     addTravelBox();
     addGymBox();
+    updateGymSplit();
     if (panel.style.display === 'block') {
       const miss = enemyList.concat(enemyOkay).map(m => m.id).filter(id => !ffGet(id));
       if (miss.length) ffFetch(miss);
