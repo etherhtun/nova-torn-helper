@@ -49,10 +49,11 @@ https://raw.githubusercontent.com/etherhtun/nova-torn-helper/main/scripts/nova-t
 - Turn all alarms on/off with the 🔔 button in the 🏥 panel. Tap Torn once after opening it so the browser allows sound.
 
 ### 🏋️ Gym page — training guide
-- **🎯 Train next:** the stat to train now, picked from your plan and your real stats.
-- **⚡ Your energy, split into trains**, e.g. "With your 255 energy = 25 trains (10 each): Speed 10× · Strength 9× · Defense 4× · Dexterity 2×". Follows your energy on the gym page as you train.
-- **Plan button:** switch between **Dex + Speed** (Speed 45 · Dex 30 · Strength 20 · Defense 5) and **Attacker** (Speed 40 · Strength 35 · Defense 15 · top stat 10). Remembered.
-- How high your other stats can go while your top stat keeps its 25% lead for its specialty gym (Elites, Gym 3000, Mr. Isoyama's, Total Rebound), with a warning if one gets close.
+Works for any build. It follows the community "special gyms" ratio: one **top** stat, its opposite **left behind** (Defense ↔ Dexterity, Strength ↔ Speed), and the other two **in the middle**, between top÷1.5 and top÷1.25.
+- **Build button:** **Auto** uses your highest stat as the top stat (or balanced advice if no stat leads yet). You can also pick the top stat yourself, or **Balanced**.
+- **🎯 Train next** and **⚡ your energy split into trains**, e.g. "25 trains (10 each): Strength 16× · Speed 9×". Follows your energy on the gym page as you train.
+- **Progress to the specialty gyms:** Frontline Fitness / Balboa's Gym for the middle pair, and Elites / Gym 3000 / Mr. Isoyama's / Total Rebound for the top stat.
+- Based on the Torn forum guide [Gym & stats training like a pro](https://www.torn.com/forums.php?p=threads&f=61&t=16142480&b=0&a=0).
 
 ### ✈️ Travel
 - While flying: a ✈️ landing countdown on every page.

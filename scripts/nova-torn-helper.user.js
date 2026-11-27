@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      4.9
+// @version      5.0
 // @description  All-in-one: 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -872,19 +872,21 @@ document.documentElement.dataset.novaTornHelper = '1';
     return { strength: one('strength'), defense: one('defense'), speed: one('speed'), dexterity: one('dexterity') };
   }
 
-  // 🏋️ Training guide: which stat to train next, how to split today's energy,
-  // and the specialty gym limit. (PDA shows the stats themselves.)
-  // Plans = share of your energy per stat.
+  // 🏋️ Training guide — works for any build. It follows the community "special gyms"
+  // ratio: one top stat, its opposite left behind, and the other two "in the middle",
+  // between top÷1.5 and top÷1.25. By default the top stat is simply your highest one.
+  const OPPOSITE = { defense: 'dexterity', dexterity: 'defense', strength: 'speed', speed: 'strength' };
   const PLANS = {
-    dexspd:   { label: 'Dex + Speed', w: { speed: 45, dexterity: 30, strength: 20, defense: 5 } },
-    attacker: { label: 'Attacker',    w: null },   // Speed 40 · Strength 35 · Defense 15 of the rest, 10% top stat
+    auto: { label: 'Auto' }, dexterity: { label: 'Dexterity top' }, defense: { label: 'Defense top' },
+    strength: { label: 'Strength top' }, speed: { label: 'Speed top' }, balanced: { label: 'Balanced' },
   };
-  let gymPlan = LS.get('gymplan', 'dexspd');
-  if (!PLANS[gymPlan]) gymPlan = 'dexspd';
+  let gymPlan = LS.get('gymplan', 'auto');
+  if (!PLANS[gymPlan]) gymPlan = 'auto';
+  const shortN = n => (n >= 1e9 ? (n / 1e9).toFixed(2) + 'b' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'm' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n)));
 
   async function renderGymBox(box) {
     const body = box.querySelector('.ng-body');
-    box.querySelector('.ng-plan').textContent = `Plan: ${PLANS[gymPlan].label}`;
+    box.querySelector('.ng-plan').textContent = `Build: ${PLANS[gymPlan].label}`;
     body.textContent = 'Loading…';
     try {
       const raw = await loadBattleStats();
@@ -892,38 +894,75 @@ document.documentElement.dataset.novaTornHelper = '1';
       const st = {};
       keys.forEach(k => { st[k] = raw[k].v; });
       const sorted = keys.slice().sort((a, b) => st[b] - st[a]);
-      const top = sorted[0], second = sorted[1];
-      const cap = Math.floor(st[top] / 1.25);
-      const keeps = st[second] <= cap;
+      const N = k => STAT_NAMES[k];
+      let w = {}, next, then, html = '';
 
-      // energy share per stat for the chosen plan
-      let w = {};
-      if (PLANS[gymPlan].w) w = { ...PLANS[gymPlan].w };
-      else {
-        const base = { speed: 40, strength: 35, defense: 15, dexterity: 15 };
-        const others = keys.filter(k => k !== top);
-        const sum = others.reduce((t, k) => t + base[k], 0);
-        others.forEach(k => { w[k] = Math.round(base[k] / sum * 90); });
-        w[top] = 10;
+      // Auto with no clear top stat yet (highest is less than 10% ahead) → balanced advice
+      const noLead = gymPlan === 'auto' && st[sorted[0]] < st[sorted[1]] * 1.1;
+      if (noLead) box.querySelector('.ng-plan').textContent = 'Build: Auto (balanced)';
+      if (gymPlan === 'balanced' || noLead) {
+        // all four close together: train the lowest first
+        const low = keys.slice().sort((a, b) => st[a] - st[b]);
+        keys.forEach(k => { w[k] = 25; });
+        w[low[0]] = 40; w[low[1]] = 30; w[low[2]] = 20; w[low[3]] = 10;
+        next = low[0]; then = low[1];
+        html = `<div class="ng-tip">📐 <b>Balanced:</b> keep all four stats close together. Simple and no weak spot, `
+          + `but you never qualify for the specialty gyms, so long-term gains are lower.</div>`
+          + (noLead ? `<div class="ng-tip">Your stats are still close together. When you're ready to specialise, tap the <b>Build</b> button `
+            + `and pick the stat you want on top (its opposite gets left behind: Defense ↔ Dexterity, Strength ↔ Speed).</div>` : '');
+      } else {
+        const top = gymPlan === 'auto' ? sorted[0] : gymPlan;
+        const forget = OPPOSITE[top];
+        const mids = keys.filter(k => k !== top && k !== forget).sort((a, b) => st[a] - st[b]);   // lower one first
+        const [m0, m1] = mids;
+        const lo = st[top] / 1.5, hi = st[top] / 1.25;      // where the middle stats belong
+        if (gymPlan === 'auto') box.querySelector('.ng-plan').textContent = `Build: Auto (${N(top)} top)`;
+
+        let why;
+        if (st[m1] > hi) {
+          // a middle stat is too close to the top stat → the top stat needs to pull ahead
+          w = st[m0] > hi ? { [top]: 100 } : { [top]: 60, [m0]: 40 };
+          next = top; then = st[m0] > hi ? null : m0;
+          why = `${N(m1)} is within 25% of ${N(top)} — raise ${N(top)} to keep its lead.`;
+        } else if (st[m0] < lo) {
+          // middle stats are far behind → all energy there, the lower one first
+          const m1ok = st[m1] >= lo;                        // the other middle stat is already in range
+          w = m1ok ? { [m0]: 100 } : st[m1] / st[m0] > 1.1 ? { [m0]: 65, [m1]: 35 } : { [m0]: 50, [m1]: 50 };
+          next = m0; then = m1ok ? null : m1;
+          why = m1ok ? `${N(m0)} is far behind ${N(top)} — put all your trains there (${N(m1)} is already in range).`
+            : `${N(m0)} and ${N(m1)} are far behind ${N(top)} — train only those two for now (no ${N(top)}, no ${N(forget)}).`;
+        } else {
+          // inside the ratio → grow all three together (1.25 : 1 : 1)
+          w = { [top]: 38, [m0]: 31, [m1]: 31 };
+          next = st[m0] < st[top] / 1.375 ? m0 : top; then = next === top ? m0 : top;
+          why = `You're inside the ratio — grow ${N(top)}, ${N(m0)} and ${N(m1)} together.`;
+        }
+
+        // the two-stat specialty gym for the middle pair
+        const pairSum = st[m0] + st[m1], otherSum = st[top] + st[forget], need = otherSum * 1.25;
+        const pairGym = mids.includes('strength') ? 'Frontline Fitness' : "Balboa's Gym";
+        const pairLine = pairSum >= need
+          ? `✅ <b>${pairGym}</b>: ${N(m0)} + ${N(m1)} is 25% above ${N(top)} + ${N(forget)}.`
+          : `🏟️ <b>${pairGym}</b> needs ${N(m0)} + ${N(m1)} 25% above ${N(top)} + ${N(forget)}: `
+            + `<b>${shortN(pairSum)}</b> of <b>${shortN(need)}</b> (${Math.floor(pairSum / need * 100)}%).`;
+        // the single-stat specialty gym for the top stat
+        const second = keys.filter(k => k !== top).sort((a, b) => st[b] - st[a])[0];
+        const topLine = st[top] >= st[second] * 1.25
+          ? `✅ <b>${SPECIALTY[top]}</b>: ${N(top)} is 25% ahead. Keep every other stat under <b>${Math.floor(hi).toLocaleString()}</b>.`
+          : `⚠️ <b>${SPECIALTY[top]}</b> needs ${N(top)} 25% above ${N(second)}: raise ${N(top)} to <b>${Math.ceil(st[second] * 1.25).toLocaleString()}</b>.`;
+
+        html = `<div class="ng-gain">${esc(why)}</div>
+          <div class="ng-tip">📐 <b>Build:</b> ${N(top)} on top · ${N(m0)} + ${N(m1)} in the middle `
+          + `(between <b>${shortN(lo)}</b> and <b>${shortN(hi)}</b> each) · ${N(forget)} left behind.</div>
+          <div class="ng-tip">${pairLine}</div><div class="ng-tip">${topLine}</div>
+          <div class="ng-tip" style="color:#888!important">Gyms also need unlocking first (Frontline/Balboa's: Cha Cha's · single-stat gyms: George's).</div>`;
       }
-      // the stat furthest behind the plan (lowest stat per % of energy), skipping
-      // any stat close to the specialty limit
-      const nearCap = keys.filter(k => k !== top && cap - st[k] < cap * 0.1);
-      const behind = keys.filter(k => w[k] > 0 && !nearCap.includes(k)).sort((a, b) => st[a] / w[a] - st[b] / w[b]);
-      const next = behind[0] || top, then = behind[1];
 
-      // today's energy, split by the plan (rounded to 5); kept up to date by updateGymSplit()
-      const order = keys.slice().sort((a, b) => w[b] - w[a]).filter(k => w[k] > 0);
+      const order = keys.filter(k => w[k] > 0).sort((a, b) => w[b] - w[a]);
       box._gym = { w, order };
       box._en = null;
-
-      body.innerHTML = `<div class="ng-train">🎯 <b>Train next: ${STAT_NAMES[next]}</b>${then ? ` (then ${STAT_NAMES[then]})` : ''}</div>
-        <div class="ng-gain ng-split"></div>`
-        + (nearCap.length ? `<div class="ng-gain">⚠️ ${nearCap.map(k => STAT_NAMES[k]).join(', ')} close to the ${SPECIALTY[top]} limit — train ${STAT_NAMES[top]} first.</div>` : '')
-        + `<div class="ng-tip">${keeps
-          ? `🏋️ To keep <b>${SPECIALTY[top]}</b> (${STAT_NAMES[top]} 25% ahead), keep every other stat under <b>${cap.toLocaleString()}</b>.`
-            + ` Room left: ${keys.filter(k => k !== top).map(k => `${STAT_NAMES[k]} +${Math.max(0, cap - Math.round(st[k])).toLocaleString()}`).join(' · ')}`
-          : `⚠️ ${STAT_NAMES[second]} is within 25% of ${STAT_NAMES[top]}, so ${SPECIALTY[top]} needs ${STAT_NAMES[top]} at ${Math.ceil(st[second] * 1.25).toLocaleString()}.`}</div>`;
+      body.innerHTML = `<div class="ng-train">🎯 <b>Train next: ${N(next)}</b>${then ? ` (then ${N(then)})` : ''}</div>
+        <div class="ng-gain ng-split"></div>` + html;
       body.querySelectorAll('b').forEach(el => el.style.setProperty('color', '#5dff7a', 'important'));
       updateGymSplit();
     } catch (e) {
@@ -980,7 +1019,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     if (!anchor) return;
     const box = document.createElement('div');
     box.id = 'nova-gym';
-    box.innerHTML = '<div class="ng-head">🏋️ Training guide <span><button class="ng-plan" title="Switch training plan"></button> '
+    box.innerHTML = '<div class="ng-head">🏋️ Training guide <span><button class="ng-plan" title="Tap to change your build: Auto (your highest stat on top), a stat of your choice, or Balanced"></button> '
       + '<button class="ng-go" title="Reload">↻</button></span></div><div class="ng-body"></div>';
     if (anchor.classList.contains('content-title')) anchor.after(box); else anchor.prepend(box);
     box.querySelector('.ng-go').onclick = () => renderGymBox(box);
