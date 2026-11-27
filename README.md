@@ -50,7 +50,7 @@ https://raw.githubusercontent.com/etherhtun/nova-torn-helper/main/scripts/nova-t
 
 ### 🏋️ Gym page — training guide
 - **🎯 Train next:** the stat to train now, picked from your plan and your real stats.
-- **⚡ Today's energy, split for you**, e.g. "With your 150 energy now: Speed 70 · Dexterity 45 · Strength 30 · Defense 10".
+- **⚡ Your energy, split into trains**, e.g. "With your 255 energy = 25 trains (10 each): Speed 10× · Strength 9× · Defense 4× · Dexterity 2×". Follows your energy on the gym page as you train.
 - **Plan button:** switch between **Dex + Speed** (Speed 45 · Dex 30 · Strength 20 · Defense 5) and **Attacker** (Speed 40 · Strength 35 · Defense 15 · top stat 10). Remembered.
 - How high your other stats can go while your top stat keeps its 25% lead for its specialty gym (Elites, Gym 3000, Mr. Isoyama's, Total Rebound), with a warning if one gets close.
 

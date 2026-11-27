@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      4.8
+// @version      4.9
 // @description  All-in-one: 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -944,18 +944,33 @@ document.documentElement.dataset.novaTornHelper = '1';
     }
     return bars && bars.energy ? bars.energy.current : null;
   }
+  // Energy one train costs in the gym you're in ("10 energy per train"); 10 if not shown
+  function gymCost() {
+    const m = /(\d+)\s+energy per train/i.exec((document.querySelector('.content-wrapper') || document.body).textContent);
+    return m ? Math.max(1, +m[1]) : 10;
+  }
+  // Split N trains by the plan's shares; whole numbers that add up to exactly N
+  function splitTrains(n, w, order) {
+    const raw = order.map(k => ({ k, x: n * w[k] / 100 }));
+    raw.forEach(r => { r.n = Math.floor(r.x); });
+    let left = n - raw.reduce((t, r) => t + r.n, 0);
+    raw.slice().sort((a, b) => (b.x - b.n) - (a.x - a.n)).forEach(r => { if (left > 0) { r.n++; left--; } });
+    return raw;
+  }
   function updateGymSplit() {
     const box = document.getElementById('nova-gym');
     const line = box && box.querySelector('.ng-split');
     if (!line || !box._gym) return;
-    const en = gymEnergy();
-    if (en === box._en) return;
-    box._en = en;
+    const en = gymEnergy(), cost = gymCost();
+    if (en + '/' + cost === box._en) return;
+    box._en = en + '/' + cost;
     const { w, order } = box._gym;
     const pct = order.map(k => `${STAT_NAMES[k]} <b>${w[k]}%</b>`).join(' · ');
+    const trains = en == null ? 0 : Math.floor(en / cost);
     line.innerHTML = '⚡ ' + (en == null ? `Plan split: ${pct}`
-      : en < 10 ? `Only <b>${en}</b> energy — not enough for a train. Next time split it: ${pct}`
-      : `With your <b>${en}</b> energy now: ` + order.map(k => `${STAT_NAMES[k]} <b>${Math.round(en * w[k] / 100 / 5) * 5}</b>`).join(' · '));
+      : trains < 1 ? `Only <b>${en}</b> energy — not enough for a train (${cost} each). Next time split it: ${pct}`
+      : `With your ${en} energy = <b>${trains}</b> train${trains > 1 ? 's' : ''} (${cost} each): `
+        + splitTrains(trains, w, order).filter(r => r.n > 0).map(r => `${STAT_NAMES[r.k]} <b>${r.n}×</b>`).join(' · '));
     line.querySelectorAll('b').forEach(el => el.style.setProperty('color', '#5dff7a', 'important'));
   }
 
