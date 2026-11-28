@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.0
+// @version      5.1
 // @description  All-in-one: 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -91,7 +91,10 @@ document.documentElement.dataset.novaTornHelper = '1';
   #eht-panel .bar{display:flex;gap:6px;padding:4px 8px;background:#252525;border-bottom:1px solid #333}
   #eht-panel .bar button{flex:1;padding:3px 2px}
   #eht-panel .atk{font-size:15px;text-decoration:none}
-  #eht-btn.eht-ring{animation:eht-pulse .5s infinite alternate}
+  #eht-main{position:fixed;right:10px;bottom:90px;z-index:99999;width:44px;height:44px;border-radius:50%;
+    background:#37474f;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
+  #eht-btn,#eht-tbtn,#eht-nbtn{display:none}
+  #eht-main.eht-ring{animation:eht-pulse .5s infinite alternate}
   @keyframes eht-pulse{to{background:#ffd700;transform:scale(1.15)}}
   #eht-toast{position:fixed;right:10px;bottom:145px;z-index:100001;background:#ffd700;color:#000;
     font:bold 12px Arial,sans-serif;padding:6px 10px;border-radius:6px;box-shadow:0 2px 6px #0008;display:none}
@@ -184,7 +187,12 @@ document.documentElement.dataset.novaTornHelper = '1';
   panel.id = 'eht-panel';
   const toast = document.createElement('div');
   toast.id = 'eht-toast';
-  document.body.append(btn, panel, toast);
+  // one main button; tapping it shows the three tool buttons (🏥 🎯 🧟)
+  const mainBtn = document.createElement('button');
+  mainBtn.id = 'eht-main';
+  mainBtn.textContent = '🧰';
+  mainBtn.title = 'Nova Torn Helper (drag to move)';
+  document.body.append(mainBtn, btn, panel, toast);
 
   btn.onclick = () => {
     unlockSound();
@@ -222,11 +230,11 @@ document.documentElement.dataset.novaTornHelper = '1';
   function notify(text) {
     beep();
     try { if (touched() && navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
-    btn.classList.add('eht-ring');
+    mainBtn.classList.add('eht-ring');
     toast.textContent = text;
     toast.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.style.display = 'none'; btn.classList.remove('eht-ring'); }, 6000);
+    toastTimer = setTimeout(() => { toast.style.display = 'none'; mainBtn.classList.remove('eht-ring'); }, 6000);
   }
   const alerted = new Set();
   function checkAlerts() {
@@ -911,7 +919,20 @@ document.documentElement.dataset.novaTornHelper = '1';
           + (noLead ? `<div class="ng-tip">Your stats are still close together. When you're ready to specialise, tap the <b>Build</b> button `
             + `and pick the stat you want on top (its opposite gets left behind: Defense ↔ Dexterity, Strength ↔ Speed).</div>` : '');
       } else {
-        const top = gymPlan === 'auto' ? sorted[0] : gymPlan;
+        // Auto: try all four builds and take the closest fit — the one that needs the
+        // least extra training to reach the full setup, and wastes the least.
+        // For each build: raise the top stat until it is 25% above every other stat,
+        // raise the two middle stats to top÷1.5, cover what's still missing for the
+        // two-stat gym, and count the left-behind stat as wasted.
+        const fit = t => {
+          const f = OPPOSITE[t], ms = keys.filter(k => k !== t && k !== f);
+          const topNeed = Math.max(st[t], 1.25 * Math.max(...keys.filter(k => k !== t).map(k => st[k])));
+          const midAfter = ms.map(k => Math.max(st[k], topNeed / 1.5));
+          const pairShort = Math.max(0, 1.25 * (topNeed + st[f]) - (midAfter[0] + midAfter[1]));
+          return (topNeed - st[t]) + ms.reduce((a, k, i) => a + midAfter[i] - st[k], 0) + pairShort + st[f];
+        };
+        const ranked = keys.map(k => ({ k, cost: fit(k) })).sort((a, b) => a.cost - b.cost);
+        const top = gymPlan === 'auto' ? ranked[0].k : gymPlan;
         const forget = OPPOSITE[top];
         const mids = keys.filter(k => k !== top && k !== forget).sort((a, b) => st[a] - st[b]);   // lower one first
         const [m0, m1] = mids;
@@ -951,7 +972,13 @@ document.documentElement.dataset.novaTornHelper = '1';
           ? `✅ <b>${SPECIALTY[top]}</b>: ${N(top)} is 25% ahead. Keep every other stat under <b>${Math.floor(hi).toLocaleString()}</b>.`
           : `⚠️ <b>${SPECIALTY[top]}</b> needs ${N(top)} 25% above ${N(second)}: raise ${N(top)} to <b>${Math.ceil(st[second] * 1.25).toLocaleString()}</b>.`;
 
-        html = `<div class="ng-gain">${esc(why)}</div>
+        const autoWhy = gymPlan === 'auto'
+          ? `<div class="ng-tip">🧭 <b>Auto picked ${N(top)} top:</b> the closest fit for your stats (about <b>${shortN(ranked[0].cost)}</b> stat points `
+            + `from the full setup; next best is ${N(ranked[1].k)} top at about ${shortN(ranked[1].cost)}). Tap <b>Build</b> to choose another.</div>`
+          : ranked[0].k !== top
+            ? `<div class="ng-tip">🧭 For your stats, <b>${N(ranked[0].k)} top</b> would be a closer fit (about ${shortN(ranked[0].cost)} stat points from the full setup, `
+              + `vs about ${shortN(ranked.find(r => r.k === top).cost)} for ${N(top)} top).</div>` : '';
+        html = `<div class="ng-gain">${esc(why)}</div>${autoWhy}
           <div class="ng-tip">📐 <b>Build:</b> ${N(top)} on top · ${N(m0)} + ${N(m1)} in the middle `
           + `(between <b>${shortN(lo)}</b> and <b>${shortN(hi)}</b> each) · ${N(forget)} left behind.</div>
           <div class="ng-tip">${pairLine}</div><div class="ng-tip">${topLine}</div>
@@ -1345,12 +1372,24 @@ document.documentElement.dataset.novaTornHelper = '1';
   // ---------- move the buttons out of the way ----------
   // Press and drag 🎯 or 🏥 to move both buttons; everything that pops up from
   // them (panels, chain timer, flight timer, messages) moves along. Remembered.
-  const HOME = { 'eht-btn': [10, 90], 'eht-tbtn': [60, 90], 'eht-nbtn': [110, 90], 'eht-panel': [10, 140], 'eht-card': [10, 140],
-    'eht-npc': [10, 140], 'eht-toast': [10, 145], 'eht-fly': [10, 140], 'eht-chain': [160, 96] };
+  const HOME = { 'eht-main': [10, 90], 'eht-btn': [10, 140], 'eht-tbtn': [10, 190], 'eht-nbtn': [10, 240], 'eht-panel': [10, 140], 'eht-card': [10, 140],
+    'eht-npc': [10, 140], 'eht-toast': [10, 145], 'eht-fly': [60, 96], 'eht-chain': [60, 96] };
+
+  // menu: main button → show/hide the three tool buttons; a tool button opens its panel and closes the menu
+  let menuOpen = false;
+  const setMenu = v => { menuOpen = v; [btn, tbtn, nbtn].forEach(b => { b.style.display = v ? 'block' : 'none'; }); };
+  const openPanels = () => [panel, card, npcBox].filter(x => x.style.display === 'block');
+  mainBtn.onclick = () => {
+    unlockSound();
+    mainBtn.classList.remove('eht-ring');
+    if (openPanels().length) { openPanels().forEach(x => { x.style.display = 'none'; }); setMenu(false); }
+    else setMenu(!menuOpen);
+  };
+  [btn, tbtn, nbtn].forEach(b => b.addEventListener('click', () => setMenu(false)));
   let off = { x: 0, y: 0 };
   try { off = JSON.parse(LS.get('dock', '{"x":0,"y":0}')) || off; } catch {}
   function placeAll() {
-    off.x = Math.max(0, Math.min(off.x, window.innerWidth - 170));
+    off.x = Math.max(0, Math.min(off.x, window.innerWidth - 60));
     off.y = Math.max(-80, Math.min(off.y, window.innerHeight - 150));
     for (const [id, [r, b]] of Object.entries(HOME)) {
       const el = document.getElementById(id);
@@ -1358,16 +1397,16 @@ document.documentElement.dataset.novaTornHelper = '1';
       // keep wide things (panels, pop-ups) inside the screen on the left side
       const w = { 'eht-panel': 300, 'eht-card': 270, 'eht-npc': 280, 'eht-toast': 220, 'eht-fly': 170, 'eht-chain': 150 }[id] || 0;
       el.style.right = Math.max(4, Math.min(r + off.x, window.innerWidth - w - 8)) + 'px';
-      el.style.bottom = (b + off.y) + 'px';
+      el.style.bottom = (b + off.y + (id === 'eht-fly' && chainEl.style.display === 'block' ? 44 : 0)) + 'px';
       if (id === 'eht-panel' || id === 'eht-card' || id === 'eht-npc') el.style.maxHeight = Math.max(160, window.innerHeight - (b + off.y) - 10) + 'px';
     }
   }
   let drag = null, draggedAt = 0;
   // a click right after a drag (on 🎯/🏥 only) should not open the panel
   window.addEventListener('click', e => {
-    if (Date.now() - draggedAt < 350 && [btn, tbtn, nbtn].some(x => x.contains(e.target))) { e.stopPropagation(); e.preventDefault(); }
+    if (Date.now() - draggedAt < 350 && mainBtn.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
   }, true);
-  for (const el of [btn, tbtn, nbtn]) {
+  for (const el of [mainBtn]) {
     el.style.touchAction = 'none';
     el.addEventListener('pointerdown', ev => {
       drag = { sx: ev.clientX, sy: ev.clientY, ox: off.x, oy: off.y, moved: false };
@@ -1398,6 +1437,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     checkBars();
     checkNpc();
     renderNpc();
+    placeAll();
     if (document.hidden) return;
     renderPanel();
     decorateRows();

@@ -33,14 +33,14 @@ https://raw.githubusercontent.com/etherhtun/nova-torn-helper/main/scripts/nova-t
 - **FF badges** next to player names on any page: they show the **estimated stats** (like `1.35b`), coloured by Fair Fight — 🔵 easy · 🟢 good · 🟠 hard · 🔴 very hard. Hover for the exact FF.
 - **Profile pages:** a Fair Fight line at the top with FF and estimated stats.
 - **Status column** on faction and war pages: hospital countdowns instead of "Hospital", and the country instead of "Abroad"/"Traveling" (`🇯🇵 JPN`, `✈ 🇲🇽 MEX` flying there, `🇦🇪 ✈ Torn` flying home).
-- **🏥 panel** (red button):
+- **🏥 panel** (🧰 → 🏥):
   - **🏥 Hosp:** enemies in hospital, soonest out first, with a "≤5 min" filter and a 🔔 beep 20s before one gets out.
   - **✅ Okay:** every enemy you can hit right now, highest FF first, with 🟢 online / 🟡 idle / ⚫ offline.
   - ⚔️ attack link on every row.
-- **🎯 Target finder** (green button): a player in your FF range who's ready to fight, for outside hits. **Next ▶** for another.
+- **🎯 Target finder** (🧰 → 🎯): a player in your FF range who's ready to fight, for outside hits. **Next ▶** for another.
 
 ### 🧟 NPC loot
-- Purple **🧟** button: every NPC's loot level (I–V), a countdown to **level IV** (the usual time to attack), and an ⚔️ attack link. Green = level IV or higher, yellow = less than 5 minutes to IV.
+- **🧰 → 🧟**: every NPC's loot level (I–V), a countdown to **level IV** (the usual time to attack), and an ⚔️ attack link. Green = level IV or higher, yellow = less than 5 minutes to IV.
 - Beeps 5 minutes before an NPC reaches level IV. Loot times from [YATA](https://yata.yt/loot/), refreshed about every 10 minutes.
 
 ### ⛓️ Alarms (while Torn is open)
@@ -50,7 +50,7 @@ https://raw.githubusercontent.com/etherhtun/nova-torn-helper/main/scripts/nova-t
 
 ### 🏋️ Gym page — training guide
 Works for any build. It follows the community "special gyms" ratio: one **top** stat, its opposite **left behind** (Defense ↔ Dexterity, Strength ↔ Speed), and the other two **in the middle**, between top÷1.5 and top÷1.25.
-- **Build button:** **Auto** uses your highest stat as the top stat (or balanced advice if no stat leads yet). You can also pick the top stat yourself, or **Balanced**.
+- **Build button:** **Auto** tries all four builds and picks the closest fit for your stats — the one needing the least extra training and wasting the least — and says why (balanced advice if no stat leads yet). You can also pick the top stat yourself, or **Balanced**; if another build fits better, it tells you.
 - **🎯 Train next** and **⚡ your energy split into trains**, e.g. "25 trains (10 each): Strength 16× · Speed 9×". Follows your energy on the gym page as you train.
 - **Progress to the specialty gyms:** Frontline Fitness / Balboa's Gym for the middle pair, and Elites / Gym 3000 / Mr. Isoyama's / Total Rebound for the top stat.
 - Based on the Torn forum guide [Gym & stats training like a pro](https://www.torn.com/forums.php?p=threads&f=61&t=16142480&b=0&a=0).
@@ -64,7 +64,7 @@ Works for any build. It follows the community "special gyms" ratio: one **top** 
 - **Company Stock page:** a **Fill stock** button fills each order box by daily sales.
 
 ## Good to know
-- The 🎯 🏥 buttons cover something? **Press and drag them** anywhere — the position is remembered and the panels follow.
+- **One 🧰 button** opens the tools (🏥 🎯 🧟); tap it again to close. It flashes when an alarm fires. In the way? **Press and drag it** anywhere — the position is remembered and the panels follow.
 - Forgot your key? Torn → Settings → API Keys, or (computer) Tampermonkey menu → 🔑 Set API key shows the saved one.
 - Alarms only work while Torn is open on screen (the phone can't beep for a closed app).
 - Your API key stays on your own device. It's only sent to Torn's API and FFScouter (for FF), never anywhere else.
