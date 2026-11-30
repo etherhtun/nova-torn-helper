@@ -55,6 +55,10 @@ Works for any build. It follows the community "special gyms" ratio: one **top** 
 - **Progress to the specialty gyms:** Frontline Fitness / Balboa's Gym for the middle pair, and Elites / Gym 3000 / Mr. Isoyama's / Total Rebound for the top stat.
 - Based on the Torn forum guide [Gym & stats training like a pro](https://www.torn.com/forums.php?p=threads&f=61&t=16142480&b=0&a=0).
 
+### 🏅 Merits — closest awards
+- **🧰 → 🏅** lists the awards you're closest to finishing, with progress bar, % done and how much is left — the cheapest merits first.
+- The numbers come from Torn's own **Awards page**: open it and click through its tabs once; the script remembers every progress bar it sees and updates them each time you visit.
+
 ### ✈️ Travel
 - While flying: a ✈️ landing countdown on every page.
 - On the Travel Agency page: the best item to bring back from each country, ranked by profit per hour for how many items you can carry, after the sell fee you set (default 5%; use 0 for bazaar sales). Stock from [YATA](https://yata.yt).

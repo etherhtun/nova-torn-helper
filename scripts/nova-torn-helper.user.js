@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.1
-// @description  All-in-one: 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
+// @version      5.2
+// @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -93,7 +93,20 @@ document.documentElement.dataset.novaTornHelper = '1';
   #eht-panel .atk{font-size:15px;text-decoration:none}
   #eht-main{position:fixed;right:10px;bottom:90px;z-index:99999;width:44px;height:44px;border-radius:50%;
     background:#37474f;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
-  #eht-btn,#eht-tbtn,#eht-nbtn{display:none}
+  #eht-btn,#eht-tbtn,#eht-nbtn,#eht-abtn{display:none}
+  #eht-abtn{position:fixed;right:10px;bottom:290px;z-index:99999;width:44px;height:44px;border-radius:50%;
+    background:#b8860b;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
+  #eht-aw{position:fixed;right:10px;bottom:140px;z-index:99999;width:300px;overflow:auto;background:#1e1e1e;color:#ddd;
+    font:12px Arial,sans-serif;border:1px solid #444;border-radius:8px;box-shadow:0 4px 12px #000a;display:none}
+  #eht-aw header{position:sticky;top:0;background:#2b2b2b;padding:6px 8px;font-weight:bold;display:flex;justify-content:space-between}
+  #eht-aw .aw-age{font-weight:normal;color:#999}
+  #eht-aw .aw-row{padding:6px 8px;border-bottom:1px solid #333;line-height:15px}
+  #eht-aw .aw-row a,#eht-aw .np-note a{color:#8cf}
+  #eht-aw .aw-bar{height:5px;background:#333;border-radius:3px;margin:4px 0;overflow:hidden}
+  #eht-aw .aw-bar span{display:block;height:100%;background:#5dff7a}
+  #eht-aw .aw-n{color:#aaa;font-size:11px}
+  #eht-aw .aw-n b{color:#5dff7a}
+  #eht-aw .np-note{padding:6px 8px;color:#888;font-size:11px}
   #eht-main.eht-ring{animation:eht-pulse .5s infinite alternate}
   @keyframes eht-pulse{to{background:#ffd700;transform:scale(1.15)}}
   #eht-toast{position:fixed;right:10px;bottom:145px;z-index:100001;background:#ffd700;color:#000;
@@ -1093,7 +1106,8 @@ document.documentElement.dataset.novaTornHelper = '1';
   function checkTravel() {
     const t = bars?.travel;
     const panelsOpen = panel.style.display === 'block' || card.style.display === 'block'
-      || (document.getElementById('eht-npc') || {}).style?.display === 'block';
+      || (document.getElementById('eht-npc') || {}).style?.display === 'block'
+      || (document.getElementById('eht-aw') || {}).style?.display === 'block';
     if (!t || !t.timestamp) { flyEl.style.display = 'none'; return; }
     const left = t.timestamp - Math.floor(Date.now() / 1000);
     if (left > 0) {
@@ -1369,23 +1383,97 @@ document.documentElement.dataset.novaTornHelper = '1';
     if (!open) { panel.style.display = 'none'; card.style.display = 'none'; loadNpc().then(renderNpc); renderNpc(); }
   };
 
+  // ---------- 🏅 closest awards (merit hunting) ----------
+  // Torn's Awards page shows a progress bar ("20 / 34") on awards you haven't got yet.
+  // While you browse that page, we read those bars and remember them; the 🏅 box
+  // lists them by how close you are. Nothing is guessed — it's Torn's own numbers.
+  const abtn = document.createElement('button');
+  abtn.id = 'eht-abtn';
+  abtn.textContent = '🏅';
+  abtn.title = 'Closest awards (merits)';
+  const awBox = document.createElement('div');
+  awBox.id = 'eht-aw';
+  awBox.innerHTML = '<header>🏅 Closest awards <span class="aw-age"></span></header><div class="aw-list"></div>'
+    + '<div class="np-note">Each award gives merits. Numbers are read from Torn\'s <a href="https://www.torn.com/awards.php">Awards page</a> '
+    + '— open it and click through its tabs to update.</div>';
+  document.body.append(abtn, awBox);
+
+  let awards = {};
+  try { awards = JSON.parse(LS.get('awards', '{}')) || {}; } catch {}
+  const PROG = /^\s*([\d,]+)\s*\/\s*([\d,]+)\s*$/;
+
+  function scanAwards() {
+    if (!location.pathname.includes('awards.php')) return;
+    let changed = false;
+    const walk = document.createTreeWalker(document.querySelector('.content-wrapper') || document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const m = PROG.exec(node.nodeValue);
+      if (!m || node.parentElement.closest('#eht-aw')) continue;
+      const n = +m[1].replace(/,/g, ''), max = +m[2].replace(/,/g, '');
+      if (!(max > 1)) continue;
+      // the award's description: nearest text around the bar, inside one award only
+      let desc = '';
+      for (let el = node.parentElement, up = 0; el && up < 6 && !desc; el = el.parentElement, up++) {
+        const txt = el.innerText || '';
+        if ((txt.match(/[\d,]+\s*\/\s*[\d,]+/g) || []).length > 1) break;      // reached a list of several awards
+        desc = txt.split('\n').map(x => x.trim())
+          .filter(x => x && !PROG.test(x) && /[a-z]{3,}/i.test(x) && x.split(' ').length >= 3 && x.length <= 160)
+          .sort((a, b) => b.length - a.length)[0] || '';
+      }
+      if (!desc) continue;
+      const old = awards[desc];
+      if (n >= max) { if (old) { delete awards[desc]; changed = true; } continue; }   // done → drop it
+      if (!old || old.n !== n || old.m !== max) { awards[desc] = { n, m: max, t: Date.now() }; changed = true; }
+      else old.t = Date.now();
+    }
+    if (changed) LS.set('awards', JSON.stringify(awards));
+    LS.set('awardsSeen', String(Date.now()));
+  }
+
+  function renderAwards() {
+    if (awBox.style.display !== 'block') return;
+    const list = awBox.querySelector('.aw-list');
+    const rows = Object.entries(awards).map(([d, a]) => ({ d, ...a, pct: a.n / a.m })).sort((a, b) => b.pct - a.pct || (a.m - a.n) - (b.m - b.n));
+    const seen = +LS.get('awardsSeen', '0');
+    awBox.querySelector('.aw-age').textContent = seen ? `updated ${Math.max(0, Math.round((Date.now() - seen) / 3600000))} h ago` : '';
+    const sig = 'v' + rows.map(r => r.d + r.n).join('|');
+    if (list.dataset.sig === sig) return;
+    list.dataset.sig = sig;
+    list.innerHTML = rows.length ? rows.slice(0, 25).map(r => {
+      const pct = Math.floor(r.pct * 100);
+      return `<div class="aw-row"><div class="aw-d">${esc(r.d)}</div>
+        <div class="aw-bar"><span style="width:${pct}%"></span></div>
+        <div class="aw-n">${r.n.toLocaleString()} / ${r.m.toLocaleString()} · <b>${pct}%</b> · ${(r.m - r.n).toLocaleString()} to go</div></div>`;
+    }).join('') : '<div class="aw-row">No award progress saved yet. Open Torn\'s <a href="https://www.torn.com/awards.php">Awards page</a> '
+      + 'and click through its tabs (Honors, Medals and their categories) — the bars you see are collected automatically.</div>';
+  }
+
+  abtn.onclick = () => {
+    const open = awBox.style.display === 'block';
+    [panel, card, npcBox].forEach(x => { x.style.display = 'none'; });
+    awBox.style.display = open ? 'none' : 'block';
+    if (!open) { delete awBox.querySelector('.aw-list').dataset.sig; renderAwards(); }
+  };
+
   // ---------- move the buttons out of the way ----------
   // Press and drag 🎯 or 🏥 to move both buttons; everything that pops up from
   // them (panels, chain timer, flight timer, messages) moves along. Remembered.
-  const HOME = { 'eht-main': [10, 90], 'eht-btn': [10, 140], 'eht-tbtn': [10, 190], 'eht-nbtn': [10, 240], 'eht-panel': [10, 140], 'eht-card': [10, 140],
-    'eht-npc': [10, 140], 'eht-toast': [10, 145], 'eht-fly': [60, 96], 'eht-chain': [60, 96] };
+  const HOME = { 'eht-main': [10, 90], 'eht-btn': [10, 140], 'eht-tbtn': [10, 190], 'eht-nbtn': [10, 240], 'eht-abtn': [10, 290],
+    'eht-panel': [10, 140], 'eht-card': [10, 140], 'eht-npc': [10, 140], 'eht-aw': [10, 140],
+    'eht-toast': [10, 145], 'eht-fly': [60, 96], 'eht-chain': [60, 96] };
 
   // menu: main button → show/hide the three tool buttons; a tool button opens its panel and closes the menu
   let menuOpen = false;
-  const setMenu = v => { menuOpen = v; [btn, tbtn, nbtn].forEach(b => { b.style.display = v ? 'block' : 'none'; }); };
-  const openPanels = () => [panel, card, npcBox].filter(x => x.style.display === 'block');
+  const setMenu = v => { menuOpen = v; [btn, tbtn, nbtn, abtn].forEach(b => { b.style.display = v ? 'block' : 'none'; }); };
+  const openPanels = () => [panel, card, npcBox, awBox].filter(x => x.style.display === 'block');
   mainBtn.onclick = () => {
     unlockSound();
     mainBtn.classList.remove('eht-ring');
     if (openPanels().length) { openPanels().forEach(x => { x.style.display = 'none'; }); setMenu(false); }
     else setMenu(!menuOpen);
   };
-  [btn, tbtn, nbtn].forEach(b => b.addEventListener('click', () => setMenu(false)));
+  [btn, tbtn, nbtn, abtn].forEach(b => b.addEventListener('click', () => setMenu(false)));
+  [btn, tbtn, nbtn].forEach(b => b.addEventListener('click', () => { awBox.style.display = 'none'; }));
   let off = { x: 0, y: 0 };
   try { off = JSON.parse(LS.get('dock', '{"x":0,"y":0}')) || off; } catch {}
   function placeAll() {
@@ -1395,10 +1483,10 @@ document.documentElement.dataset.novaTornHelper = '1';
       const el = document.getElementById(id);
       if (!el) continue;
       // keep wide things (panels, pop-ups) inside the screen on the left side
-      const w = { 'eht-panel': 300, 'eht-card': 270, 'eht-npc': 280, 'eht-toast': 220, 'eht-fly': 170, 'eht-chain': 150 }[id] || 0;
+      const w = { 'eht-panel': 300, 'eht-card': 270, 'eht-npc': 280, 'eht-aw': 300, 'eht-toast': 220, 'eht-fly': 170, 'eht-chain': 150 }[id] || 0;
       el.style.right = Math.max(4, Math.min(r + off.x, window.innerWidth - w - 8)) + 'px';
       el.style.bottom = (b + off.y + (id === 'eht-fly' && chainEl.style.display === 'block' ? 44 : 0)) + 'px';
-      if (id === 'eht-panel' || id === 'eht-card' || id === 'eht-npc') el.style.maxHeight = Math.max(160, window.innerHeight - (b + off.y) - 10) + 'px';
+      if (id === 'eht-panel' || id === 'eht-card' || id === 'eht-npc' || id === 'eht-aw') el.style.maxHeight = Math.max(160, window.innerHeight - (b + off.y) - 10) + 'px';
     }
   }
   let drag = null, draggedAt = 0;
@@ -1444,6 +1532,8 @@ document.documentElement.dataset.novaTornHelper = '1';
     addPriceButtons();
     addTravelBox();
     addGymBox();
+    scanAwards();
+    renderAwards();
     updateGymSplit();
     if (panel.style.display === 'block') {
       const miss = enemyList.concat(enemyOkay).map(m => m.id).filter(id => !ffGet(id));
