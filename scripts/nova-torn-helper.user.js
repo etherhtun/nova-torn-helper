@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.2
+// @version      5.3
 // @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -106,6 +106,7 @@ document.documentElement.dataset.novaTornHelper = '1';
   #eht-aw .aw-bar span{display:block;height:100%;background:#5dff7a}
   #eht-aw .aw-n{color:#aaa;font-size:11px}
   #eht-aw .aw-n b{color:#5dff7a}
+  #eht-aw .aw-hint{background:#4a3b00;color:#eee}
   #eht-aw .np-note{padding:6px 8px;color:#888;font-size:11px}
   #eht-main.eht-ring{animation:eht-pulse .5s infinite alternate}
   @keyframes eht-pulse{to{background:#ffd700;transform:scale(1.15)}}
@@ -1402,15 +1403,19 @@ document.documentElement.dataset.novaTornHelper = '1';
   try { awards = JSON.parse(LS.get('awards', '{}')) || {}; } catch {}
   const PROG = /^\s*([\d,]+)\s*\/\s*([\d,]+)\s*$/;
 
+  const onAwardsPage = () => /awards/i.test(location.pathname + location.search + location.hash);
+  let awardsSeenNow = 0;            // progress bars visible on the page right now
   function scanAwards() {
-    if (!location.pathname.includes('awards.php')) return;
+    if (!onAwardsPage()) return;
     let changed = false;
+    awardsSeenNow = 0;
     const walk = document.createTreeWalker(document.querySelector('.content-wrapper') || document.body, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const m = PROG.exec(node.nodeValue);
       if (!m || node.parentElement.closest('#eht-aw')) continue;
       const n = +m[1].replace(/,/g, ''), max = +m[2].replace(/,/g, '');
       if (!(max > 1)) continue;
+      awardsSeenNow++;
       // the award's description: nearest text around the bar, inside one award only
       let desc = '';
       for (let el = node.parentElement, up = 0; el && up < 6 && !desc; el = el.parentElement, up++) {
@@ -1436,16 +1441,19 @@ document.documentElement.dataset.novaTornHelper = '1';
     const rows = Object.entries(awards).map(([d, a]) => ({ d, ...a, pct: a.n / a.m })).sort((a, b) => b.pct - a.pct || (a.m - a.n) - (b.m - b.n));
     const seen = +LS.get('awardsSeen', '0');
     awBox.querySelector('.aw-age').textContent = seen ? `updated ${Math.max(0, Math.round((Date.now() - seen) / 3600000))} h ago` : '';
-    const sig = 'v' + rows.map(r => r.d + r.n).join('|');
+    const sig = 'v' + (onAwardsPage() && !awardsSeenNow ? 'h' : '') + rows.map(r => r.d + r.n).join('|');
     if (list.dataset.sig === sig) return;
     list.dataset.sig = sig;
-    list.innerHTML = rows.length ? rows.slice(0, 25).map(r => {
+    const hint = onAwardsPage() && !awardsSeenNow
+      ? '<div class="aw-row aw-hint">👉 This tab shows awards you <b>already have</b>. Open the <b>LATEST ▶</b> menu and pick a category '
+        + '(and the Medals tab too) — awards you haven\'t got yet show a progress bar, and those get collected here.</div>' : '';
+    list.innerHTML = hint + (rows.length ? rows.slice(0, 25).map(r => {
       const pct = Math.floor(r.pct * 100);
       return `<div class="aw-row"><div class="aw-d">${esc(r.d)}</div>
         <div class="aw-bar"><span style="width:${pct}%"></span></div>
         <div class="aw-n">${r.n.toLocaleString()} / ${r.m.toLocaleString()} · <b>${pct}%</b> · ${(r.m - r.n).toLocaleString()} to go</div></div>`;
     }).join('') : '<div class="aw-row">No award progress saved yet. Open Torn\'s <a href="https://www.torn.com/awards.php">Awards page</a> '
-      + 'and click through its tabs (Honors, Medals and their categories) — the bars you see are collected automatically.</div>';
+      + 'and click through its tabs (Honors, Medals and their categories) — the bars you see are collected automatically.</div>');
   }
 
   abtn.onclick = () => {
