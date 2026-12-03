@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.3
+// @version      5.4
 // @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -143,6 +143,7 @@ document.documentElement.dataset.novaTornHelper = '1';
   #nova-gym .ng-report{margin-top:6px;padding:6px 8px;border-radius:5px;background:#1f4d2b;color:#eee!important;line-height:16px}
   #nova-gym .ng-gain{color:#eee!important;padding-top:6px;line-height:16px}
   #nova-gym .ng-train{margin-top:6px;padding:6px 8px;border-radius:5px;background:#2a3550;color:#eee!important;line-height:16px}
+  #nova-gym .ng-more{color:#8cf!important;padding-top:6px;cursor:pointer;font-size:12px}
   #nova-gym .ng-tip{color:#ccc!important;padding-top:6px;line-height:16px}
   #nova-travel{margin:8px 0;background:#1e1e1e;color:#ddd;border:1px solid #444;border-radius:6px;font:12px Arial,sans-serif;overflow-x:auto}
   #nova-travel .nt-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px;background:#2b2b2b;font-weight:bold}
@@ -908,7 +909,8 @@ document.documentElement.dataset.novaTornHelper = '1';
 
   async function renderGymBox(box) {
     const body = box.querySelector('.ng-body');
-    box.querySelector('.ng-plan').textContent = `Build: ${PLANS[gymPlan].label}`;
+    const SHORT = { strength: 'Str', defense: 'Def', speed: 'Spd', dexterity: 'Dex' };
+    box.querySelector('.ng-plan').textContent = gymPlan === 'auto' ? 'Auto' : gymPlan === 'balanced' ? 'Balanced' : `${SHORT[gymPlan]} top`;
     body.textContent = 'Loading…';
     try {
       const raw = await loadBattleStats();
@@ -921,7 +923,7 @@ document.documentElement.dataset.novaTornHelper = '1';
 
       // Auto with no clear top stat yet (highest is less than 10% ahead) → balanced advice
       const noLead = gymPlan === 'auto' && st[sorted[0]] < st[sorted[1]] * 1.1;
-      if (noLead) box.querySelector('.ng-plan').textContent = 'Build: Auto (balanced)';
+      if (noLead) box.querySelector('.ng-plan').textContent = 'Auto · balanced';
       if (gymPlan === 'balanced' || noLead) {
         // all four close together: train the lowest first
         const low = keys.slice().sort((a, b) => st[a] - st[b]);
@@ -951,7 +953,7 @@ document.documentElement.dataset.novaTornHelper = '1';
         const mids = keys.filter(k => k !== top && k !== forget).sort((a, b) => st[a] - st[b]);   // lower one first
         const [m0, m1] = mids;
         const lo = st[top] / 1.5, hi = st[top] / 1.25;      // where the middle stats belong
-        if (gymPlan === 'auto') box.querySelector('.ng-plan').textContent = `Build: Auto (${N(top)} top)`;
+        if (gymPlan === 'auto') box.querySelector('.ng-plan').textContent = `Auto · ${SHORT[top]} top`;
 
         let why;
         if (st[m1] > hi) {
@@ -964,8 +966,7 @@ document.documentElement.dataset.novaTornHelper = '1';
           const m1ok = st[m1] >= lo;                        // the other middle stat is already in range
           w = m1ok ? { [m0]: 100 } : st[m1] / st[m0] > 1.1 ? { [m0]: 65, [m1]: 35 } : { [m0]: 50, [m1]: 50 };
           next = m0; then = m1ok ? null : m1;
-          why = m1ok ? `${N(m0)} is far behind ${N(top)} — put all your trains there (${N(m1)} is already in range).`
-            : `${N(m0)} and ${N(m1)} are far behind ${N(top)} — train only those two for now (no ${N(top)}, no ${N(forget)}).`;
+          why = m1ok ? `${N(m1)} is already in range.` : '';
         } else {
           // inside the ratio → grow all three together (1.25 : 1 : 1)
           w = { [top]: 38, [m0]: 31, [m1]: 31 };
@@ -983,18 +984,16 @@ document.documentElement.dataset.novaTornHelper = '1';
         // the single-stat specialty gym for the top stat
         const second = keys.filter(k => k !== top).sort((a, b) => st[b] - st[a])[0];
         const topLine = st[top] >= st[second] * 1.25
-          ? `✅ <b>${SPECIALTY[top]}</b>: ${N(top)} is 25% ahead. Keep every other stat under <b>${Math.floor(hi).toLocaleString()}</b>.`
+          ? `✅ <b>${SPECIALTY[top]}</b>: ${N(top)} is 25% ahead — keep the middle stats under the top of their range.`
           : `⚠️ <b>${SPECIALTY[top]}</b> needs ${N(top)} 25% above ${N(second)}: raise ${N(top)} to <b>${Math.ceil(st[second] * 1.25).toLocaleString()}</b>.`;
 
         const autoWhy = gymPlan === 'auto'
-          ? `<div class="ng-tip">🧭 <b>Auto picked ${N(top)} top:</b> the closest fit for your stats (about <b>${shortN(ranked[0].cost)}</b> stat points `
-            + `from the full setup; next best is ${N(ranked[1].k)} top at about ${shortN(ranked[1].cost)}). Tap <b>Build</b> to choose another.</div>`
+          ? `<div class="ng-tip">🧭 Auto: closest fit for your stats (next best: ${N(ranked[1].k)} top). Tap the build button to change.</div>`
           : ranked[0].k !== top
-            ? `<div class="ng-tip">🧭 For your stats, <b>${N(ranked[0].k)} top</b> would be a closer fit (about ${shortN(ranked[0].cost)} stat points from the full setup, `
-              + `vs about ${shortN(ranked.find(r => r.k === top).cost)} for ${N(top)} top).</div>` : '';
-        html = `<div class="ng-gain">${esc(why)}</div>${autoWhy}
-          <div class="ng-tip">📐 <b>Build:</b> ${N(top)} on top · ${N(m0)} + ${N(m1)} in the middle `
-          + `(between <b>${shortN(lo)}</b> and <b>${shortN(hi)}</b> each) · ${N(forget)} left behind.</div>
+            ? `<div class="ng-tip">🧭 <b>${N(ranked[0].k)} top</b> would fit your stats better than ${N(top)} top.</div>` : '';
+        html = (why ? `<div class="ng-gain">${esc(why)}</div>` : '')
+          + `<div class="ng-tip">📐 <b>${N(top)}</b> on top · <b>${N(m0)} + ${N(m1)}</b> in the middle `
+          + `(<b>${shortN(lo)}</b>–<b>${shortN(hi)}</b> each) · ${N(forget)} left behind.</div>${autoWhy}
           <div class="ng-tip">${pairLine}</div><div class="ng-tip">${topLine}</div>
           <div class="ng-tip" style="color:#888!important">Gyms also need unlocking first (Frontline/Balboa's: Cha Cha's · single-stat gyms: George's).</div>`;
       }
@@ -1002,8 +1001,17 @@ document.documentElement.dataset.novaTornHelper = '1';
       const order = keys.filter(k => w[k] > 0).sort((a, b) => w[b] - w[a]);
       box._gym = { w, order };
       box._en = null;
+      const openD = LS.get('gymdetails', '0') === '1';
       body.innerHTML = `<div class="ng-train">🎯 <b>Train next: ${N(next)}</b>${then ? ` (then ${N(then)})` : ''}</div>
-        <div class="ng-gain ng-split"></div>` + html;
+        <div class="ng-gain ng-split"></div>
+        <div class="ng-more">${openD ? 'Details ▴' : 'Details ▾'}</div>
+        <div class="ng-details" style="display:${openD ? 'block' : 'none'}">${html}</div>`;
+      body.querySelector('.ng-more').onclick = () => {
+        const nowOpen = LS.get('gymdetails', '0') !== '1';
+        LS.set('gymdetails', nowOpen ? '1' : '0');
+        body.querySelector('.ng-details').style.display = nowOpen ? 'block' : 'none';
+        body.querySelector('.ng-more').textContent = nowOpen ? 'Details ▴' : 'Details ▾';
+      };
       body.querySelectorAll('b').forEach(el => el.style.setProperty('color', '#5dff7a', 'important'));
       updateGymSplit();
     } catch (e) {

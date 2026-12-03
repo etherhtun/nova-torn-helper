@@ -51,6 +51,7 @@ https://raw.githubusercontent.com/etherhtun/nova-torn-helper/main/scripts/nova-t
 ### 🏋️ Gym page — training guide
 Works for any build. It follows the community "special gyms" ratio: one **top** stat, its opposite **left behind** (Defense ↔ Dexterity, Strength ↔ Speed), and the other two **in the middle**, between top÷1.5 and top÷1.25.
 - **Build button:** **Auto** tries all four builds and picks the closest fit for your stats — the one needing the least extra training and wasting the least — and says why (balanced advice if no stat leads yet). You can also pick the top stat yourself, or **Balanced**; if another build fits better, it tells you.
+- Folded by default: just **🎯 Train next** and **⚡ your energy split into trains** — tap **Details ▾** for the build, gym progress and why. Your choice is remembered.
 - **🎯 Train next** and **⚡ your energy split into trains**, e.g. "25 trains (10 each): Strength 16× · Speed 9×". Follows your energy on the gym page as you train.
 - **Progress to the specialty gyms:** Frontline Fitness / Balboa's Gym for the middle pair, and Elites / Gym 3000 / Mr. Isoyama's / Total Rebound for the top stat.
 - Based on the Torn forum guide [Gym & stats training like a pro](https://www.torn.com/forums.php?p=threads&f=61&t=16142480&b=0&a=0).
