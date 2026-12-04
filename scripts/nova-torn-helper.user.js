@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.4
+// @version      5.5
 // @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -147,8 +147,10 @@ document.documentElement.dataset.novaTornHelper = '1';
   #nova-gym .ng-tip{color:#ccc!important;padding-top:6px;line-height:16px}
   #nova-travel{margin:8px 0;background:#1e1e1e;color:#ddd;border:1px solid #444;border-radius:6px;font:12px Arial,sans-serif;overflow-x:auto}
   #nova-travel .nt-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px;background:#2b2b2b;font-weight:bold}
-  #nova-travel .nt-head label{font-weight:normal}
-  #nova-travel .nt-head label:first-of-type{margin-left:auto}
+  #nova-travel .nt-head{justify-content:space-between;color:#eee}
+  #nova-travel .nt-line{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+  #nova-travel .nt-more{color:#8cf;padding-top:6px;cursor:pointer}
+  #nova-travel .nt-set{display:flex;gap:14px;flex-wrap:wrap;padding:6px 0;color:#ccc}
   #nova-travel input{width:50px;background:#111;color:#eee;border:1px solid #555;border-radius:4px;padding:2px}
   #nova-travel button{background:#444;color:#eee;border:1px solid #666;border-radius:4px;padding:2px 8px}
   #nova-travel .nt-body{padding:6px 8px}
@@ -1178,11 +1180,33 @@ document.documentElement.dataset.novaTornHelper = '1';
         rows.push({ cc, ...best, perHour, age: Math.round((Date.now() / 1000 - (c.update || 0)) / 60) });
       }
       rows.sort((a, b) => b.perHour - a.perHour);
-      body.innerHTML = rows.length ? `<table><tr><th>Where</th><th>Best item</th><th>Profit/ea</th><th>Stock</th><th>Per hour*</th><th>Flight</th></tr>`
-        + rows.map(r => `<tr><td>${YATA_CC[r.cc]}</td><td>${esc(r.name)}</td><td>${money(r.profit)}</td><td>${r.qty.toLocaleString()}</td>`
-          + `<td><b>${money(r.perHour)}</b></td><td>${Math.floor(FLIGHT_MIN[r.cc] / 60)}:${String(FLIGHT_MIN[r.cc] % 60).padStart(2, '0')}</td></tr>`).join('')
-        + `</table><div class="nt-note">* after a ${fee}% sell fee, carrying ${cap} items, round trip, standard flight times. Stock from YATA (updated ${Math.min(...rows.map(r => r.age))}–${Math.max(...rows.map(r => r.age))} min ago).</div>`
+      const flight = cc => `${Math.floor(FLIGHT_MIN[cc] / 60)}:${String(FLIGHT_MIN[cc] % 60).padStart(2, '0')}`;
+      const openD = LS.get('traveldetails', '0') === '1';
+      // folded: the top 3 as short lines · "All countries" opens the full table + settings
+      body.innerHTML = rows.length
+        ? `<div class="nt-top">${rows.slice(0, 3).map((r, i) => `<div class="nt-line"><span>${['🥇', '🥈', '🥉'][i]} ${YATA_CC[r.cc]} · ${esc(r.name)}</span>`
+            + `<span><b>${money(r.perHour)}</b>/h</span></div>`).join('')}</div>
+          <div class="nt-more">${openD ? 'All countries ▴' : 'All countries ▾'}</div>
+          <div class="nt-details" style="display:${openD ? 'block' : 'none'}">
+            <div class="nt-set"><label>I can carry <input type="number" min="1" class="nt-cap" value="${cap}"> items</label>
+              <label>Sell fee <input type="number" min="0" max="50" step="0.5" class="nt-fee" value="${fee}">%</label></div>
+            <table><tr><th>Where</th><th>Best item</th><th>Profit/ea</th><th>Stock</th><th>Per hour</th><th>Flight</th></tr>`
+            + rows.map(r => `<tr><td>${YATA_CC[r.cc]}</td><td>${esc(r.name)}</td><td>${money(r.profit)}</td><td>${r.qty.toLocaleString()}</td>`
+              + `<td><b>${money(r.perHour)}</b></td><td>${flight(r.cc)}</td></tr>`).join('')
+            + `</table><div class="nt-note">After a ${fee}% sell fee, carrying ${cap}, round trip, standard flights. Stock from YATA, `
+            + `${Math.max(...rows.map(r => r.age))} min old at most.</div></div>`
         : 'No profitable items in stock right now.';
+      const more = body.querySelector('.nt-more');
+      if (more) more.onclick = () => {
+        const nowOpen = LS.get('traveldetails', '0') !== '1';
+        LS.set('traveldetails', nowOpen ? '1' : '0');
+        body.querySelector('.nt-details').style.display = nowOpen ? 'block' : 'none';
+        more.textContent = nowOpen ? 'All countries ▴' : 'All countries ▾';
+      };
+      const capIn = body.querySelector('.nt-cap'), feeIn = body.querySelector('.nt-fee');
+      if (capIn) capIn.onchange = e => { LS.set('cap', String(Math.max(1, +e.target.value || 10))); renderTravelTable(box); };
+      if (feeIn) feeIn.onchange = e => { LS.set('fee', String(Math.min(50, Math.max(0, parseFloat(e.target.value) || 0)))); renderTravelTable(box); };
+      body.querySelectorAll('.nt-line span, .nt-line b').forEach(el => el.style.setProperty('color', el.tagName === 'B' ? '#5dff7a' : '#eee', 'important'));
       // colour set on each cell directly: beats any page style (Torn's desktop CSS darkened the text)
       body.querySelectorAll('th, td, td b').forEach(el => {
         el.style.setProperty('color', el.tagName === 'B' ? '#5dff7a' : el.tagName === 'TH' ? '#aaa' : '#eee', 'important');
@@ -1200,13 +1224,8 @@ document.documentElement.dataset.novaTornHelper = '1';
     if (!anchor) return;
     const box = document.createElement('div');
     box.id = 'nova-travel';
-    box.innerHTML = `<div class="nt-head">✈️ Best items to bring back
-        <label>I can carry <input type="number" min="1" class="nt-cap" value="${LS.get('cap', '10')}"> items</label>
-        <label>Sell fee <input type="number" min="0" max="50" step="0.5" class="nt-fee" value="${LS.get('fee', '5')}">%</label>
-        <button class="nt-go">↻</button></div><div class="nt-body"></div>`;
+    box.innerHTML = `<div class="nt-head">✈️ Best items to bring back <button class="nt-go">↻</button></div><div class="nt-body"></div>`;
     if (anchor.classList.contains('content-title')) anchor.after(box); else anchor.prepend(box);
-    box.querySelector('.nt-cap').onchange = e => { LS.set('cap', String(Math.max(1, +e.target.value || 10))); renderTravelTable(box); };
-    box.querySelector('.nt-fee').onchange = e => { LS.set('fee', String(Math.min(50, Math.max(0, parseFloat(e.target.value) || 0)))); renderTravelTable(box); };
     box.querySelector('.nt-go').onclick = () => renderTravelTable(box);
     renderTravelTable(box);
   }
