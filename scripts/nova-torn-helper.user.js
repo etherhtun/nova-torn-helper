@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.5
+// @version      5.6
 // @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -1155,6 +1155,31 @@ document.documentElement.dataset.novaTornHelper = '1';
     return v;
   }
 
+  // YATA's foreign stock, saved for 5 minutes. If YATA sends an error (it rate-limits
+  // busy callers), we fall back to the last good copy instead of failing.
+  let yataNote = '';
+  async function yataStocks() {
+    let cache = null;
+    try { cache = JSON.parse(LS.get('yatastock', 'null')); } catch {}
+    if (cache && Date.now() - cache.t < 5 * 60 * 1000) { yataNote = ''; return cache.stocks; }
+    let txt = '';
+    try {
+      txt = await httpGet('https://yata.yt/api/v1/travel/export/');
+      const j = JSON.parse(txt);
+      if (!j || !j.stocks) throw new Error((j && j.error && (j.error.error || j.error)) || 'no stock data');
+      LS.set('yatastock', JSON.stringify({ t: Date.now(), stocks: j.stocks }));
+      yataNote = '';
+      return j.stocks;
+    } catch (e) {
+      const said = String(txt || e.message || e).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (cache) {
+        yataNote = `⚠️ YATA is busy right now — showing stock from ${Math.round((Date.now() - cache.t) / 60000)} min ago.`;
+        return cache.stocks;
+      }
+      throw new Error(`YATA didn't send stock data (it said: "${said}"). It may be busy — try ↻ in a few minutes.`);
+    }
+  }
+
   let travelBusy = false;
   async function renderTravelTable(box) {
     if (travelBusy) return;
@@ -1164,8 +1189,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     try {
       const cap = Math.max(1, +LS.get('cap', '10') || 10);
       const fee = Math.min(50, Math.max(0, parseFloat(LS.get('fee', '5')) || 0));   // % you pay when selling
-      const [mv, txt] = await Promise.all([marketValues(), httpGet('https://yata.yt/api/v1/travel/export/')]);
-      const stocks = JSON.parse(txt).stocks || {};
+      const [mv, stocks] = await Promise.all([marketValues(), yataStocks()]);
       const rows = [];
       for (const [cc, c] of Object.entries(stocks)) {
         if (!FLIGHT_MIN[cc]) continue;
@@ -1184,7 +1208,8 @@ document.documentElement.dataset.novaTornHelper = '1';
       const openD = LS.get('traveldetails', '0') === '1';
       // folded: the top 3 as short lines · "All countries" opens the full table + settings
       body.innerHTML = rows.length
-        ? `<div class="nt-top">${rows.slice(0, 3).map((r, i) => `<div class="nt-line"><span>${['🥇', '🥈', '🥉'][i]} ${YATA_CC[r.cc]} · ${esc(r.name)}</span>`
+        ? (yataNote ? `<div class="nt-note" style="color:#ffd700">${esc(yataNote)}</div>` : '')
+          + `<div class="nt-top">${rows.slice(0, 3).map((r, i) => `<div class="nt-line"><span>${['🥇', '🥈', '🥉'][i]} ${YATA_CC[r.cc]} · ${esc(r.name)}</span>`
             + `<span><b>${money(r.perHour)}</b>/h</span></div>`).join('')}</div>
           <div class="nt-more">${openD ? 'All countries ▴' : 'All countries ▾'}</div>
           <div class="nt-details" style="display:${openD ? 'block' : 'none'}">
@@ -1212,7 +1237,7 @@ document.documentElement.dataset.novaTornHelper = '1';
         el.style.setProperty('color', el.tagName === 'B' ? '#5dff7a' : el.tagName === 'TH' ? '#aaa' : '#eee', 'important');
       });
     } catch (e) {
-      body.textContent = '⚠️ Could not load travel data: ' + (e.message || e);
+      body.textContent = '⚠️ ' + (e.message || e);
     }
     travelBusy = false;
   }
