@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.6
+// @version      5.7
 // @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -1070,7 +1070,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     if (!anchor) return;
     const box = document.createElement('div');
     box.id = 'nova-gym';
-    box.innerHTML = '<div class="ng-head">🏋️ Training guide <span><button class="ng-plan" title="Tap to change your build: Auto (your highest stat on top), a stat of your choice, or Balanced"></button> '
+    box.innerHTML = '<div class="ng-head">🏋️ Training guide <span><button class="ng-plan" title="Tap to change your build: Auto (the closest fit for your stats), a top stat of your choice, or Balanced"></button> '
       + '<button class="ng-go" title="Reload">↻</button></span></div><div class="ng-body"></div>';
     if (anchor.classList.contains('content-title')) anchor.after(box); else anchor.prepend(box);
     box.querySelector('.ng-go').onclick = () => renderGymBox(box);
