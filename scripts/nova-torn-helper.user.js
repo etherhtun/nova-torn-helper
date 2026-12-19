@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.8
+// @version      6.0
 // @description  All-in-one: 🎄 Christmas Town item highlighter, 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -113,6 +113,9 @@ document.documentElement.dataset.novaTornHelper = '1';
   #nova-ct .ct-me{font-weight:normal;color:#aaa}
   #nova-ct .ct-row{padding:4px 8px;border-top:1px solid #333;color:#eee}
   #nova-ct .ct-row span{color:#999}
+  #nova-ct .ct-go{padding:6px 8px;background:#1f4d2b;color:#eee;font-weight:bold}
+  #nova-ct .ct-go b,#nova-ct .ct-arrow{color:#5dff7a;font-size:15px}
+  #nova-ct .ct-go span{font-weight:normal;color:#ccc}
   #nova-ct .ct-chest,#nova-ct .ct-combo{color:#ffd700}
   .items-layer .ct-item[data-nova-ct]::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
     border-radius:50%;border:4px solid #5dff7a;box-shadow:0 0 10px #5dff7a;pointer-events:none;animation:nova-ct 1.3s ease-in-out infinite}
@@ -1473,11 +1476,64 @@ document.documentElement.dataset.novaTornHelper = '1';
   }
 
   let ctItems = null, ctMe = null, ctT = 0;
+  const ctPath = u => { try { return new URL(String(u || ''), location.origin).pathname; } catch { return ''; } };
+  // which way the map numbers run; learned from the first item seen on screen, then remembered
+  let ctEast = +LS.get('cteast', '1') || 1, ctNorth = +LS.get('ctnorth', '1') || 1;
+
+  // your position: from the map data, else the "81,55" shown above the map
+  function ctMyPos() {
+    if (ctMe) return ctMe;
+    for (const el of document.querySelectorAll('.content-wrapper *')) {
+      if (el.children.length || el.closest('#nova-ct')) continue;
+      const m = /^\s*(-?\d+)\s*,\s*(-?\d+)\s*$/.exec(el.textContent || '');
+      if (m) return { x: +m[1], y: +m[2] };
+    }
+    return null;
+  }
+  function ctDir(it, me) {
+    if (!me) return null;
+    const dx = (it.x - me.x) * ctEast, dy = (it.y - me.y) * ctNorth;   // + = east / north
+    const ew = dx > 0 ? 'E' : dx < 0 ? 'W' : '', ns = dy > 0 ? 'N' : dy < 0 ? 'S' : '';
+    if (!ew && !ns) return { arrow: '📍', text: 'right here', steps: 0 };
+    const arrow = { N: '↑', S: '↓', E: '→', W: '←', NE: '↗', NW: '↖', SE: '↘', SW: '↙' }[ns + ew];
+    const parts = [];
+    if (dy) parts.push(`${Math.abs(dy)} ${ns}`);
+    if (dx) parts.push(`${Math.abs(dx)} ${ew}`);
+    return { arrow, text: parts.join(', '), steps: Math.max(Math.abs(dx), Math.abs(dy)) };
+  }
+  // learn the map's directions: an item drawn right of / above the centre (where you are)
+  function ctCalibrate() {
+    const me = ctMyPos();
+    if (!ctItems || !ctItems.length || !me) return;
+    const layer = document.querySelector('.items-layer');
+    if (!layer) return;
+    // the visible window of the map (you are drawn in its centre): the first parent that cuts off its edges
+    let win = layer.parentElement || layer;
+    for (let el = layer.parentElement, up = 0; el && up < 8; el = el.parentElement, up++) {
+      const o = getComputedStyle(el);
+      if (/(hidden|clip)/.test(o.overflow + o.overflowX + o.overflowY)) { win = el; break; }
+    }
+    const view = win.getBoundingClientRect();
+    const cx = view.left + view.width / 2, cy = view.top + view.height / 2;
+    for (const el of layer.querySelectorAll('.ct-item')) {
+      const img = el.querySelector('img');
+      if (!img) continue;
+      const same = ctItems.filter(it => it.path && it.path === ctPath(img.src));
+      if (same.length !== 1) continue;
+      const it = same[0], r = el.getBoundingClientRect();
+      const sx = r.left + r.width / 2 - cx, sy = cy - (r.top + r.height / 2);   // screen: + = right / up
+      let changed = false;
+      if (it.x !== me.x && Math.abs(sx) > 10) { const e = Math.sign(it.x - me.x) === Math.sign(sx) ? 1 : -1; if (e !== ctEast) { ctEast = e; LS.set('cteast', String(e)); changed = true; } }
+      if (it.y !== me.y && Math.abs(sy) > 10) { const n = Math.sign(it.y - me.y) === Math.sign(sy) ? 1 : -1; if (n !== ctNorth) { ctNorth = n; LS.set('ctnorth', String(n)); changed = true; } }
+      if (changed) renderCT();
+      return;
+    }
+  }
   const ctSeen = new Set();
   function ctTakeMap(md) {
     if (!md) return;
     if (Array.isArray(md.items)) {
-      ctItems = md.items.map(it => ({ ...ctInfo(it.image && it.image.url), x: it.position && it.position.x, y: it.position && it.position.y }))
+      ctItems = md.items.map(it => ({ ...ctInfo(it.image && it.image.url), path: ctPath(it.image && it.image.url), x: it.position && +it.position.x, y: it.position && +it.position.y }))
         .filter(it => it.x != null && it.y != null);
       ctT = Date.now();
       // beep once for each new thing that appears
@@ -1531,10 +1587,15 @@ document.documentElement.dataset.novaTornHelper = '1';
       box.id = 'nova-ct';
       if (anchor.classList.contains('content-title')) anchor.after(box); else anchor.prepend(box);
     }
-    const list = (ctItems || []).slice().sort((a, b) => a.rank - b.rank);
-    const html = `<div class="ct-head">🎄 Nearby <b>${list.length}</b>${ctMe ? ` <span class="ct-me">· you at ${esc(ctMe.x)}, ${esc(ctMe.y)}</span>` : ''}</div>`
+    const me = ctMyPos();
+    const list = (ctItems || []).map(it => ({ ...it, d: ctDir(it, me) }))
+      .sort((a, b) => a.rank - b.rank || ((a.d && a.d.steps) || 0) - ((b.d && b.d.steps) || 0));
+    const best = list[0];
+    const html = `<div class="ct-head">🎄 Nearby <b>${list.length}</b>${me ? ` <span class="ct-me">· you at ${esc(me.x)}, ${esc(me.y)}</span>` : ''}</div>`
+      + (best && best.d ? `<div class="ct-go">👉 Go <b>${best.d.arrow}</b> for ${best.icon} ${esc(best.name)} <span>(${esc(best.d.text)})</span></div>` : '')
       + (ctItems == null ? '<div class="ct-row">Take a step — what\'s around you shows here after each move.</div>'
-        : list.length ? list.map(it => `<div class="ct-row ct-${it.kind}">${it.icon} ${esc(it.name)} <span>at ${esc(it.x)}, ${esc(it.y)}</span></div>`).join('')
+        : list.length ? list.map(it => `<div class="ct-row ct-${it.kind}">${it.icon} ${esc(it.name)} `
+            + (it.d ? `<span>· <b class="ct-arrow">${it.d.arrow}</b> ${esc(it.d.text)}</span>` : `<span>at ${esc(it.x)}, ${esc(it.y)}</span>`) + '</div>').join('')
         : '<div class="ct-row">Nothing nearby — keep walking.</div>');
     if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
   }
@@ -1697,7 +1758,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     addGymBox();
     scanAwards();
     ctHighlight();
-    if (onCT() && !document.getElementById('nova-ct')) renderCT();
+    if (onCT()) { ctCalibrate(); renderCT(); }
     renderAwards();
     updateGymSplit();
     if (panel.style.display === 'block') {

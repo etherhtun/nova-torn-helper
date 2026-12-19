@@ -62,7 +62,7 @@ Works for any build. It follows the community "special gyms" ratio: one **top** 
 
 ### 🎄 Christmas Town
 - Pulsing rings on the map: **gold** = chests, **pink** = combination chests, **blue** = keys, **green** = items / gifts.
-- A **Nearby** box lists what's around you with positions (and your own position), updated after every step.
+- A **Nearby** box lists what's around you with a **direction arrow and distance** (e.g. ↗ 3 N, 2 E), and a big **👉 Go ↗** line for the best target. It learns which way the map's numbers run from the first item on screen.
 - Beeps once when something new appears. You still walk yourself — nothing moves for you.
 
 ### ✈️ Travel
