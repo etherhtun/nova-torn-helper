@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      6.0
+// @version      6.1
 // @description  All-in-one: 🎄 Christmas Town item highlighter, 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
@@ -38,6 +38,20 @@ document.documentElement.dataset.novaTornHelper = '1';
     set: (k, v) => { try { localStorage.setItem('ehtimer_' + k, v); } catch {} },
   };
   const getKey = () => (PDA_KEY.includes('PDA-APIKEY') ? LS.get('key', '') : PDA_KEY);
+
+  // ⚙️ feature switches — everything is on unless turned off in 🧰 → ⚙️ Settings
+  const FEATURES = [
+    ['Fighting', [['ff', 'FF badges (est. stats) on names & profiles'], ['status', 'War list: hospital timers & countries'],
+      ['hospalert', 'Beep before enemies leave hospital'], ['target', '🎯 Target finder button']]],
+    ['Alarms', [['chain', '⛓️ Chain timer + alarm'], ['energy', '⚡ Energy full'], ['drug', '💊 Drug cooldown over'],
+      ['flight', '✈️ Flight countdown + landing']]],
+    ['Pages', [['gym', '🏋️ Gym training guide'], ['travelcard', '✈️ Travel Agency best items'], ['price', '💲 −$1 market price button'],
+      ['stock', '📦 Company Fill stock button'], ['ct', '🎄 Christmas Town helper']]],
+    ['Tools', [['npc', '🧟 NPC loot timers'], ['awards', '🏅 Closest awards']]],
+  ];
+  let FEAT = {};
+  try { FEAT = JSON.parse(LS.get('features', '{}')) || {}; } catch {}
+  const on = k => FEAT[k] !== false;
   // Text from other sites (names, item names, error messages) is cleaned before it goes into the page.
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -94,7 +108,16 @@ document.documentElement.dataset.novaTornHelper = '1';
   #eht-panel .atk{font-size:15px;text-decoration:none}
   #eht-main{position:fixed;right:10px;bottom:90px;z-index:99999;width:44px;height:44px;border-radius:50%;
     background:#37474f;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
-  #eht-btn,#eht-tbtn,#eht-nbtn,#eht-abtn{display:none}
+  #eht-btn,#eht-tbtn,#eht-nbtn,#eht-abtn,#eht-sbtn{display:none}
+  #eht-sbtn{position:fixed;right:10px;bottom:340px;z-index:99999;width:44px;height:44px;border-radius:50%;
+    background:#555;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
+  #eht-set{position:fixed;right:10px;bottom:140px;z-index:99999;width:300px;overflow:auto;background:#1e1e1e;color:#ddd;
+    font:13px Arial,sans-serif;border:1px solid #444;border-radius:8px;box-shadow:0 4px 12px #000a;display:none}
+  #eht-set header{position:sticky;top:0;background:#2b2b2b;padding:8px;font-weight:bold}
+  #eht-set .st-g{padding:8px 8px 2px;color:#8cf;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  #eht-set .st-row{display:flex;gap:8px;align-items:center;padding:5px 8px;cursor:pointer}
+  #eht-set .st-row input{width:18px;height:18px;margin:0}
+  #eht-set .st-note{padding:8px;color:#888;font-size:11px;border-top:1px solid #333;margin-top:6px}
   #eht-abtn{position:fixed;right:10px;bottom:290px;z-index:99999;width:44px;height:44px;border-radius:50%;
     background:#b8860b;color:#fff;font-size:22px;border:none;box-shadow:0 2px 6px #0008;}
   #eht-aw{position:fixed;right:10px;bottom:140px;z-index:99999;width:300px;overflow:auto;background:#1e1e1e;color:#ddd;
@@ -272,7 +295,7 @@ document.documentElement.dataset.novaTornHelper = '1';
   }
   const alerted = new Set();
   function checkAlerts() {
-    if (!alertOn) return;
+    if (!alertOn || !on('hospalert')) return;
     const now = Math.floor(Date.now() / 1000);
     for (const m of enemyList) {
       const left = m.until - now;
@@ -631,7 +654,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     const links = document.querySelectorAll('a[href*="profiles.php?XID="]');
     const seen = new Set();
     const missing = [];
-    profileBox(missing);
+    if (on('ff')) profileBox(missing);
     for (const a of links) {
       if (a.closest('#eht-panel, #chatRoot, [class*="chat-box"], #eht-prof')) continue;
       if (!a.textContent.trim()) continue;            // skip avatar/image links
@@ -642,6 +665,7 @@ document.documentElement.dataset.novaTornHelper = '1';
       seen.add(row);
 
       // FF badge next to the name
+      if (on('ff')) {
       if (!ffGet(id)) missing.push(id);
       // Honor-bar names (an image): the badge sits ON the right end of the bar, so it
       // takes no extra width and can't spill into the Level column.
@@ -662,8 +686,9 @@ document.documentElement.dataset.novaTornHelper = '1';
       if (badge.textContent !== b.text) badge.textContent = b.text;
       badge.style.background = b.bg;
       badge.title = b.title;
+      }
 
-      if (!onFaction) continue;
+      if (!onFaction || !on('status')) continue;
       const cell = findStatusCell(row);
       if (!cell) continue;
       // We never overwrite Torn's own text (Torn redraws it and they'd clash).
@@ -829,7 +854,7 @@ document.documentElement.dataset.novaTornHelper = '1';
 
   let barsDenied = false;
   async function loadBars() {
-    if (!getKey() || barsDenied) return;
+    if (!getKey() || barsDenied || !['chain', 'energy', 'drug', 'flight'].some(on)) return;
     try { bars = await api('user/?selections=bars,travel,cooldowns'); barsT = Date.now(); }
     catch (e) {
       // error 16 = key level too low (Public key) → tell the user once, stop asking
@@ -852,7 +877,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     const gone = Math.floor((Date.now() - barsT) / 1000);
 
     // ⛓️ chain: on-screen timer + repeating alarm until someone hits
-    if (chainActive() && chainLeft() > -30) {
+    if (on('chain') && chainActive() && chainLeft() > -30) {
       const c = bars.chain, left = chainLeft();
       chainEl.style.display = 'block';
       chainEl.textContent = `⛓️ ${c.current} · ${left > 0 ? fmt(left) : '0:00?'}`;
@@ -869,12 +894,12 @@ document.documentElement.dataset.novaTornHelper = '1';
       chainEl.style.display = 'none';
     }
 
-    checkTravel();
-    checkDrug();
+    if (on('flight')) checkTravel(); else flyEl.style.display = 'none';
+    if (on('drug')) checkDrug();
 
     // ⚡ energy full (once per full bar, remembered across pages)
     const e = bars.energy;
-    if (e && alertOn) {
+    if (e && alertOn && on('energy')) {
       const full = e.current >= e.maximum || (e.fulltime > 0 && e.fulltime - gone <= 0);
       if (full && LS.get('efull', '0') !== '1') {
         LS.set('efull', '1');
@@ -1135,7 +1160,8 @@ document.documentElement.dataset.novaTornHelper = '1';
     const t = bars?.travel;
     const panelsOpen = panel.style.display === 'block' || card.style.display === 'block'
       || (document.getElementById('eht-npc') || {}).style?.display === 'block'
-      || (document.getElementById('eht-aw') || {}).style?.display === 'block';
+      || (document.getElementById('eht-aw') || {}).style?.display === 'block'
+      || (document.getElementById('eht-set') || {}).style?.display === 'block';
     if (!t || !t.timestamp) { flyEl.style.display = 'none'; return; }
     const left = t.timestamp - Math.floor(Date.now() / 1000);
     if (left > 0) {
@@ -1549,7 +1575,7 @@ document.documentElement.dataset.novaTornHelper = '1';
     }
     renderCT();
   }
-  if (onCT()) {
+  if (onCT() && on('ct')) {
     // read the map data the page receives after each step (the page's own request, unchanged)
     const W = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
     if (W.fetch && !W.__novaCT) {
@@ -1683,21 +1709,54 @@ document.documentElement.dataset.novaTornHelper = '1';
   // Press and drag 🎯 or 🏥 to move both buttons; everything that pops up from
   // them (panels, chain timer, flight timer, messages) moves along. Remembered.
   const HOME = { 'eht-main': [10, 90], 'eht-btn': [10, 140], 'eht-tbtn': [10, 190], 'eht-nbtn': [10, 240], 'eht-abtn': [10, 290],
-    'eht-panel': [10, 140], 'eht-card': [10, 140], 'eht-npc': [10, 140], 'eht-aw': [10, 140],
+    'eht-sbtn': [10, 340], 'eht-panel': [10, 140], 'eht-card': [10, 140], 'eht-npc': [10, 140], 'eht-aw': [10, 140], 'eht-set': [10, 140],
     'eht-toast': [10, 145], 'eht-fly': [60, 96], 'eht-chain': [60, 96] };
 
-  // menu: main button → show/hide the three tool buttons; a tool button opens its panel and closes the menu
+  // ⚙️ settings: a switch per feature, saved at once
+  const sbtn = document.createElement('button');
+  sbtn.id = 'eht-sbtn';
+  sbtn.textContent = '⚙️';
+  sbtn.title = 'Settings: turn features on or off';
+  const setBox = document.createElement('div');
+  setBox.id = 'eht-set';
+  setBox.innerHTML = '<header>⚙️ Settings</header>'
+    + FEATURES.map(([group, list]) => `<div class="st-g">${group}</div>`
+      + list.map(([k, label]) => `<label class="st-row"><input type="checkbox" data-k="${k}"${on(k) ? ' checked' : ''}> ${label}</label>`).join('')).join('')
+    + '<div class="st-note">Saved at once. Things already drawn on a page disappear after you reload it.</div>';
+  document.body.append(sbtn, setBox);
+  setBox.querySelectorAll('input[data-k]').forEach(cb => {
+    cb.onchange = () => {
+      FEAT[cb.dataset.k] = cb.checked;
+      LS.set('features', JSON.stringify(FEAT));
+      if (cb.dataset.k === 'chain' && !cb.checked) chainEl.style.display = 'none';
+      if (cb.dataset.k === 'flight' && !cb.checked) flyEl.style.display = 'none';
+    };
+  });
+
+  // menu: main button → show/hide the tool buttons (only switched-on ones); a tool opens its panel and closes the menu
   let menuOpen = false;
-  const setMenu = v => { menuOpen = v; [btn, tbtn, nbtn, abtn].forEach(b => { b.style.display = v ? 'block' : 'none'; }); };
-  const openPanels = () => [panel, card, npcBox, awBox].filter(x => x.style.display === 'block');
+  const setMenu = v => {
+    menuOpen = v;
+    const shown = [btn, on('target') && tbtn, on('npc') && nbtn, on('awards') && abtn, sbtn].filter(Boolean);
+    [btn, tbtn, nbtn, abtn, sbtn].forEach(b => { b.style.display = v && shown.includes(b) ? 'block' : 'none'; });
+    shown.forEach((b, i) => { HOME[b.id][1] = 140 + 50 * i; });       // stack them without gaps
+    placeAll();
+  };
+  const openPanels = () => [panel, card, npcBox, awBox, setBox].filter(x => x.style.display === 'block');
+  sbtn.onclick = () => {
+    const open = setBox.style.display === 'block';
+    [panel, card, npcBox, awBox].forEach(x => { x.style.display = 'none'; });
+    setBox.style.display = open ? 'none' : 'block';
+  };
   mainBtn.onclick = () => {
     unlockSound();
     mainBtn.classList.remove('eht-ring');
     if (openPanels().length) { openPanels().forEach(x => { x.style.display = 'none'; }); setMenu(false); }
     else setMenu(!menuOpen);
   };
-  [btn, tbtn, nbtn, abtn].forEach(b => b.addEventListener('click', () => setMenu(false)));
+  [btn, tbtn, nbtn, abtn, sbtn].forEach(b => b.addEventListener('click', () => setMenu(false)));
   [btn, tbtn, nbtn].forEach(b => b.addEventListener('click', () => { awBox.style.display = 'none'; }));
+  [btn, tbtn, nbtn, abtn].forEach(b => b.addEventListener('click', () => { setBox.style.display = 'none'; }));
   let off = { x: 0, y: 0 };
   try { off = JSON.parse(LS.get('dock', '{"x":0,"y":0}')) || off; } catch {}
   function placeAll() {
@@ -1707,10 +1766,10 @@ document.documentElement.dataset.novaTornHelper = '1';
       const el = document.getElementById(id);
       if (!el) continue;
       // keep wide things (panels, pop-ups) inside the screen on the left side
-      const w = { 'eht-panel': 300, 'eht-card': 270, 'eht-npc': 280, 'eht-aw': 300, 'eht-toast': 220, 'eht-fly': 170, 'eht-chain': 150 }[id] || 0;
+      const w = { 'eht-panel': 300, 'eht-card': 270, 'eht-npc': 280, 'eht-aw': 300, 'eht-set': 300, 'eht-toast': 220, 'eht-fly': 170, 'eht-chain': 150 }[id] || 0;
       el.style.right = Math.max(4, Math.min(r + off.x, window.innerWidth - w - 8)) + 'px';
       el.style.bottom = (b + off.y + (id === 'eht-fly' && chainEl.style.display === 'block' ? 44 : 0)) + 'px';
-      if (id === 'eht-panel' || id === 'eht-card' || id === 'eht-npc' || id === 'eht-aw') el.style.maxHeight = Math.max(160, window.innerHeight - (b + off.y) - 10) + 'px';
+      if (id === 'eht-panel' || id === 'eht-card' || id === 'eht-npc' || id === 'eht-aw' || id === 'eht-set') el.style.maxHeight = Math.max(160, window.innerHeight - (b + off.y) - 10) + 'px';
     }
   }
   let drag = null, draggedAt = 0;
@@ -1747,27 +1806,25 @@ document.documentElement.dataset.novaTornHelper = '1';
   setInterval(() => {
     checkAlerts();
     checkBars();
-    checkNpc();
+    if (on('npc')) checkNpc();
     renderNpc();
     placeAll();
     if (document.hidden) return;
     renderPanel();
     decorateRows();
-    addPriceButtons();
-    addTravelBox();
-    addGymBox();
-    scanAwards();
-    ctHighlight();
-    if (onCT()) { ctCalibrate(); renderCT(); }
+    if (on('price')) addPriceButtons();
+    if (on('travelcard')) addTravelBox();
+    if (on('gym')) { addGymBox(); updateGymSplit(); }
+    if (on('awards')) scanAwards();
+    if (on('ct')) { ctHighlight(); if (onCT()) { ctCalibrate(); renderCT(); } }
     renderAwards();
-    updateGymSplit();
     if (panel.style.display === 'block') {
       const miss = enemyList.concat(enemyOkay).map(m => m.id).filter(id => !ffGet(id));
       if (miss.length) ffFetch(miss);
     }
   }, 1000);
-  setInterval(() => { if (!document.hidden) loadNpc(); }, 60 * 1000);
-  loadNpc();
+  setInterval(() => { if (!document.hidden && on('npc')) loadNpc(); }, 60 * 1000);
+  if (on('npc')) loadNpc();
   setInterval(() => {
     if (document.hidden) return;   // save API calls while Torn isn't on screen
     if (location.pathname.includes('factions.php') || panel.style.display === 'block') refresh();
@@ -1829,6 +1886,8 @@ document.documentElement.dataset.novaTornHelper = '1';
   }
 
   // The Stock tab is loaded on demand, so keep checking for it.
-  if (location.pathname.includes('companies.php')) setInterval(addButton, 1000);
+  let stockOn = true;
+  try { stockOn = (JSON.parse(localStorage.getItem('ehtimer_features') || '{}') || {}).stock !== false; } catch {}
+  if (stockOn && location.pathname.includes('companies.php')) setInterval(addButton, 1000);
 })();
 } // end of 'only run once'

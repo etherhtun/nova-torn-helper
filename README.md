@@ -74,6 +74,7 @@ Works for any build. It follows the community "special gyms" ratio: one **top** 
 - **Company Stock page:** a **Fill stock** button fills each order box by daily sales.
 
 ## Good to know
+- **🧰 → ⚙️ Settings:** a switch for every feature (FF badges, war list, each alarm, gym guide, travel card, market and stock buttons, Christmas Town, NPC timers, awards). Switched-off features stop completely, including their API calls, and their buttons leave the 🧰 menu.
 - **One 🧰 button** opens the tools (🏥 🎯 🧟); tap it again to close. It flashes when an alarm fires. In the way? **Press and drag it** anywhere — the position is remembered and the panels follow.
 - Forgot your key? Torn → Settings → API Keys, or (computer) Tampermonkey menu → 🔑 Set API key shows the saved one.
 - Alarms only work while Torn is open on screen (the phone can't beep for a closed app).
