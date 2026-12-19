@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Nova Torn Helper
 // @namespace    nova-torn-helper
-// @version      5.7
-// @description  All-in-one: 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
+// @version      5.8
+// @description  All-in-one: 🎄 Christmas Town item highlighter, 🏅 closest awards, 🧟 NPC loot timers, 🏋️ training guide on the Gym page, 💊 drug cooldown alarm, ✅ war targets, ✈️ travel helper, 🌍 where abroad/traveling players are, 💲 item market price helper, ⛓️ chain timer + repeating chain alarm, ⚡ energy alert, 🎯 FF target finder, enemy hospital timers + FF badges on every page + FF on profiles + 🏥 panel (faction/war pages), and a "Fill stock" button (company Stock page). Read-only / you press every game action yourself.
 // @match        https://www.torn.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @connect      ffscouter.com
 // @connect      api.torn.com
 // @connect      yata.yt
@@ -106,6 +107,19 @@ document.documentElement.dataset.novaTornHelper = '1';
   #eht-aw .aw-bar span{display:block;height:100%;background:#5dff7a}
   #eht-aw .aw-n{color:#aaa;font-size:11px}
   #eht-aw .aw-n b{color:#5dff7a}
+  #nova-ct{margin:8px 0;background:#1e1e1e;color:#ddd;border:1px solid #444;border-radius:6px;font:12px Arial,sans-serif}
+  #nova-ct .ct-head{padding:6px 8px;background:#2b2b2b;font-weight:bold;color:#eee}
+  #nova-ct .ct-head b{color:#5dff7a}
+  #nova-ct .ct-me{font-weight:normal;color:#aaa}
+  #nova-ct .ct-row{padding:4px 8px;border-top:1px solid #333;color:#eee}
+  #nova-ct .ct-row span{color:#999}
+  #nova-ct .ct-chest,#nova-ct .ct-combo{color:#ffd700}
+  .items-layer .ct-item[data-nova-ct]::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;
+    border-radius:50%;border:4px solid #5dff7a;box-shadow:0 0 10px #5dff7a;pointer-events:none;animation:nova-ct 1.3s ease-in-out infinite}
+  .items-layer .ct-item[data-nova-ct="chest"]::after{border-color:#ffd700;box-shadow:0 0 12px #ffd700}
+  .items-layer .ct-item[data-nova-ct="combo"]::after{border-color:#ff6bd5;box-shadow:0 0 12px #ff6bd5}
+  .items-layer .ct-item[data-nova-ct="key"]::after{border-color:#4fc3f7;box-shadow:0 0 12px #4fc3f7}
+  @keyframes nova-ct{0%,100%{transform:scale(.8);opacity:.9}50%{transform:scale(1.35);opacity:.45}}
   #eht-aw .aw-hint{background:#4a3b00;color:#eee}
   #eht-aw .np-note{padding:6px 8px;color:#888;font-size:11px}
   #eht-main.eht-ring{animation:eht-pulse .5s infinite alternate}
@@ -1436,6 +1450,95 @@ document.documentElement.dataset.novaTornHelper = '1';
     if (!open) { panel.style.display = 'none'; card.style.display = 'none'; loadNpc().then(renderNpc); renderNpc(); }
   };
 
+  // ---------- 🎄 Christmas Town item highlighter ----------
+  // Rings every item / chest / key on the map, lists what's nearby and beeps
+  // when something new shows up. It only reads what the page already shows you
+  // (the map's own data after each step) — you still press every move.
+  const onCT = () => location.pathname.includes('christmas_town.php');
+  // the item's picture link tells what it is
+  function ctInfo(url) {
+    url = String(url || '');
+    if (url.includes('/combinationChest/')) return { kind: 'combo', name: 'Combination Chest', icon: '🔐', rank: 2 };
+    if (url.includes('/chests/')) {
+      if (url.includes('1.gif')) return { kind: 'chest', name: 'Gold Chest', icon: '🥇', rank: 0 };
+      if (url.includes('2.gif')) return { kind: 'chest', name: 'Silver Chest', icon: '🥈', rank: 1 };
+      if (url.includes('3.gif')) return { kind: 'chest', name: 'Bronze Chest', icon: '🥉', rank: 3 };
+      return { kind: 'chest', name: 'Chest', icon: '📦', rank: 3 };
+    }
+    if (url.includes('/keys/')) {
+      const metal = url.includes('gold') ? 'Golden' : url.includes('silver') ? 'Silver' : url.includes('bronze') ? 'Bronze' : '';
+      return { kind: 'key', name: `${metal} Key`.trim(), icon: '🔑', rank: 4 };
+    }
+    return { kind: 'item', name: 'Item / gift', icon: '🎁', rank: 5 };
+  }
+
+  let ctItems = null, ctMe = null, ctT = 0;
+  const ctSeen = new Set();
+  function ctTakeMap(md) {
+    if (!md) return;
+    if (Array.isArray(md.items)) {
+      ctItems = md.items.map(it => ({ ...ctInfo(it.image && it.image.url), x: it.position && it.position.x, y: it.position && it.position.y }))
+        .filter(it => it.x != null && it.y != null);
+      ctT = Date.now();
+      // beep once for each new thing that appears
+      const fresh = ctItems.filter(it => !ctSeen.has(`${it.name}@${it.x},${it.y}`));
+      fresh.forEach(it => ctSeen.add(`${it.name}@${it.x},${it.y}`));
+      if (fresh.length && alertOn) {
+        const best = fresh.slice().sort((a, b) => a.rank - b.rank)[0];
+        notify(`🎄 ${best.icon} ${best.name} nearby${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}!`);
+      }
+    }
+    for (const pos of [md.position, md.user && md.user.position, md.player && md.player.position]) {
+      if (pos && pos.x != null && pos.y != null) { ctMe = { x: +pos.x, y: +pos.y }; break; }
+    }
+    renderCT();
+  }
+  if (onCT()) {
+    // read the map data the page receives after each step (the page's own request, unchanged)
+    const W = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    if (W.fetch && !W.__novaCT) {
+      W.__novaCT = true;
+      const orig = W.fetch;
+      W.fetch = async function (input, init) {
+        const res = await orig.apply(this, arguments);
+        try {
+          const url = typeof input === 'string' ? input : (input && input.url) || '';
+          if (/christmas_town\.php\?q=(move|initMap)/.test(url)) res.clone().json().then(d => ctTakeMap(d && d.mapData)).catch(() => {});
+        } catch {}
+        return res;
+      };
+    }
+  }
+
+  // rings on the map itself (works even before the first step)
+  function ctHighlight() {
+    if (!onCT()) return;
+    document.querySelectorAll('.items-layer .ct-item').forEach(el => {
+      const img = el.querySelector('img');
+      if (!img) return;
+      const k = ctInfo(img.src).kind;
+      if (el.dataset.novaCt !== k) el.dataset.novaCt = k;
+    });
+  }
+
+  function renderCT() {
+    if (!onCT()) return;
+    let box = document.getElementById('nova-ct');
+    if (!box) {
+      const anchor = document.querySelector('.content-title') || document.querySelector('.content-wrapper');
+      if (!anchor) return;
+      box = document.createElement('div');
+      box.id = 'nova-ct';
+      if (anchor.classList.contains('content-title')) anchor.after(box); else anchor.prepend(box);
+    }
+    const list = (ctItems || []).slice().sort((a, b) => a.rank - b.rank);
+    const html = `<div class="ct-head">🎄 Nearby <b>${list.length}</b>${ctMe ? ` <span class="ct-me">· you at ${esc(ctMe.x)}, ${esc(ctMe.y)}</span>` : ''}</div>`
+      + (ctItems == null ? '<div class="ct-row">Take a step — what\'s around you shows here after each move.</div>'
+        : list.length ? list.map(it => `<div class="ct-row ct-${it.kind}">${it.icon} ${esc(it.name)} <span>at ${esc(it.x)}, ${esc(it.y)}</span></div>`).join('')
+        : '<div class="ct-row">Nothing nearby — keep walking.</div>');
+    if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
+  }
+
   // ---------- 🏅 closest awards (merit hunting) ----------
   // Torn's Awards page shows a progress bar ("20 / 34") on awards you haven't got yet.
   // While you browse that page, we read those bars and remember them; the 🏅 box
@@ -1593,6 +1696,8 @@ document.documentElement.dataset.novaTornHelper = '1';
     addTravelBox();
     addGymBox();
     scanAwards();
+    ctHighlight();
+    if (onCT() && !document.getElementById('nova-ct')) renderCT();
     renderAwards();
     updateGymSplit();
     if (panel.style.display === 'block') {

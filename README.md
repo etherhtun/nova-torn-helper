@@ -60,6 +60,11 @@ Works for any build. It follows the community "special gyms" ratio: one **top** 
 - **🧰 → 🏅** lists the awards you're closest to finishing, with progress bar, % done and how much is left — the cheapest merits first.
 - The numbers come from Torn's own **Awards page**: open it and click through its tabs once; the script remembers every progress bar it sees and updates them each time you visit.
 
+### 🎄 Christmas Town
+- Pulsing rings on the map: **gold** = chests, **pink** = combination chests, **blue** = keys, **green** = items / gifts.
+- A **Nearby** box lists what's around you with positions (and your own position), updated after every step.
+- Beeps once when something new appears. You still walk yourself — nothing moves for you.
+
 ### ✈️ Travel
 - While flying: a ✈️ landing countdown on every page.
 - On the Travel Agency page (folded to the 🥇🥈🥉 top 3 — tap **All countries ▾** for the full table and the carry / sell fee settings): the best item to bring back from each country, ranked by profit per hour for how many items you can carry, after the sell fee you set (default 5%; use 0 for bazaar sales). Stock from [YATA](https://yata.yt).
